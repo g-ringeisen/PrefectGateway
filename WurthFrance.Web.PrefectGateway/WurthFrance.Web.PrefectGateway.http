@@ -1,6 +1,0 @@
-@WurthFrance.Web.PrefectGateway_HostAddress = http://localhost:5009
-
-GET {{WurthFrance.Web.PrefectGateway_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

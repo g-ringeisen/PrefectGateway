@@ -1,3 +1,11 @@
 <Solution>
-  <Project Path="WurthFrance.Web.PrefectGateway/WurthFrance.Web.PrefectGateway.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/WurthFrance.PrefectGateway.Core/WurthFrance.PrefectGateway.Core.csproj" />
+    <Project Path="src/WurthFrance.PrefectGateway.Host/WurthFrance.PrefectGateway.Host.csproj" />
+    <Project Path="src/WurthFrance.PrefectGateway.Infrastructure/WurthFrance.PrefectGateway.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WurthFrance.PrefectGateway.IntegrationTests/WurthFrance.PrefectGateway.IntegrationTests.csproj" />
+    <Project Path="tests/WurthFrance.PrefectGateway.UnitTests/WurthFrance.PrefectGateway.UnitTests.csproj" />
+  </Folder>
 </Solution>

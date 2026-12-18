@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\WurthFrance.PrefectGateway.Core\WurthFrance.PrefectGateway.Core.csproj" />
+    <ProjectReference Include="..\WurthFrance.PrefectGateway.Infrastructure\WurthFrance.PrefectGateway.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.9" />
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>74444bbc-19c8-4f9e-a5e7-27a5e5b777b1</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

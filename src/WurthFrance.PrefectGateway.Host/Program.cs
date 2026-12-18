@@ -1,0 +1,80 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using WurthFrance.PrefectGateway.Core.Access;
+using WurthFrance.PrefectGateway.Core.Identity;
+using WurthFrance.PrefectGateway.Core.Routing;
+using WurthFrance.PrefectGateway.Core.Workspaces;
+using WurthFrance.PrefectGateway.Host;
+using WurthFrance.PrefectGateway.Host.Authentication;
+using WurthFrance.PrefectGateway.Host.Proxy;
+using WurthFrance.PrefectGateway.Infrastructure;
+
+// Outil d'administration : génère une clé API et l'entrée de configuration correspondante.
+//   dotnet run --project src/WurthFrance.PrefectGateway.Host -- generate-api-key --user alice --id alice-laptop
+if (args is ["generate-api-key", ..])
+    return ApiKeyCommand.Run(args[1..]);
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddGatewayInfrastructure(builder.Configuration);
+builder.Services.AddGatewayAuthentication(builder.Configuration);
+builder.Services.AddSingleton(PrefectRoutes.CreateDefault());
+builder.Services.AddHttpForwarder();
+builder.Services.AddSingleton<PrefectHttpInvoker>();
+builder.Services.AddSingleton<GatewayProxyHandler>();
+
+var app = builder.Build();
+
+app.UseWebSockets();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Sonde de vie de la gateway elle-même (anonyme, ne contacte pas Prefect).
+app.MapGet("/healthz", () => Results.Text("ok"));
+
+// --- API propre à la gateway (préfixe /gateway, distinct de l'API Prefect) ---
+var gateway = app.MapGroup("/gateway");
+
+gateway.MapGet("/me", async (HttpContext context, IWorkspaceStore workspaces, IAccessPolicy policy) =>
+{
+    var user = GatewayUser.FromPrincipal(context.User);
+    if (user is null)
+        return Results.Unauthorized();
+
+    var accessible = new List<object>();
+    foreach (var ws in await workspaces.ListAsync(context.RequestAborted))
+    {
+        if (await policy.CanAccessWorkspaceAsync(user, ws, context.RequestAborted))
+            accessible.Add(new { id = ws.Id, name = ws.Name });
+    }
+    return Results.Ok(new { id = user.Id, name = user.DisplayName, groups = user.Groups, workspaces = accessible });
+}).RequireAuthorization();
+
+var oidc = app.Services.GetRequiredService<OidcOptions>();
+if (oidc.IsEnabled)
+{
+    gateway.MapGet("/login", (string? returnUrl) =>
+    {
+        var redirect = returnUrl is not null && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//")
+            ? returnUrl
+            : "/";
+        return Results.Challenge(new AuthenticationProperties { RedirectUri = redirect }, [OpenIdConnectDefaults.AuthenticationScheme]);
+    });
+
+    gateway.MapPost("/logout", () => Results.SignOut(
+        new AuthenticationProperties { RedirectUri = "/" },
+        [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
+}
+
+// --- API compatible Prefect : PREFECT_API_URL = https://<gateway>/api/workspaces/<workspace> ---
+app.Map("/api/workspaces/{workspace}/{**path}",
+        (HttpContext context, string workspace, string? path, GatewayProxyHandler handler) =>
+            handler.HandleAsync(context, workspace, path))
+    .RequireAuthorization();
+
+app.Run();
+return 0;
+
+public partial class Program;

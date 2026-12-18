@@ -1,0 +1,114 @@
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Options;
+using WurthFrance.PrefectGateway.Core.Access;
+using WurthFrance.PrefectGateway.Core.Identity;
+using WurthFrance.PrefectGateway.Core.Workspaces;
+
+namespace WurthFrance.PrefectGateway.Infrastructure.Configuration;
+
+/// <summary>
+/// Workspaces, clés API et règle d'accès lus depuis la configuration.
+/// Relit la configuration à chaque modification (IOptionsMonitor).
+/// </summary>
+public sealed partial class ConfigurationStores : IWorkspaceStore, IApiKeyStore, IAccessPolicy
+{
+    private readonly IOptionsMonitor<GatewayOptions> _options;
+
+    public ConfigurationStores(IOptionsMonitor<GatewayOptions> options) => _options = options;
+
+    public ValueTask<PrefectWorkspace?> FindAsync(string workspaceId, CancellationToken cancellationToken = default)
+    {
+        if (!_options.CurrentValue.Workspaces.TryGetValue(workspaceId, out var ws))
+            return ValueTask.FromResult<PrefectWorkspace?>(null);
+        return ValueTask.FromResult<PrefectWorkspace?>(ToWorkspace(workspaceId, ws));
+    }
+
+    public ValueTask<IReadOnlyList<PrefectWorkspace>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<PrefectWorkspace> list = _options.CurrentValue.Workspaces
+            .Select(kv => ToWorkspace(kv.Key, kv.Value))
+            .ToList();
+        return ValueTask.FromResult(list);
+    }
+
+    public ValueTask<ApiKeyRecord?> FindByHashAsync(string hash, CancellationToken cancellationToken = default)
+    {
+        var key = _options.CurrentValue.ApiKeys.FirstOrDefault(k =>
+            System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.ASCII.GetBytes(k.Hash.ToLowerInvariant()),
+                System.Text.Encoding.ASCII.GetBytes(hash)));
+
+        if (key is null)
+            return ValueTask.FromResult<ApiKeyRecord?>(null);
+
+        return ValueTask.FromResult<ApiKeyRecord?>(new ApiKeyRecord(
+            key.Id,
+            key.UserId,
+            key.DisplayName ?? key.UserId,
+            key.Groups.ToHashSet(StringComparer.OrdinalIgnoreCase),
+            key.Hash,
+            key.ExpiresAt));
+    }
+
+    public ValueTask<bool> CanAccessWorkspaceAsync(GatewayUser user, PrefectWorkspace workspace, CancellationToken cancellationToken = default)
+    {
+        if (!_options.CurrentValue.Workspaces.TryGetValue(workspace.Id, out var ws))
+            return ValueTask.FromResult(false);
+
+        foreach (var principal in ws.AllowedPrincipals)
+        {
+            var parts = principal.Split(':', 2);
+            if (parts.Length != 2)
+                continue;
+
+            var allowed = parts[0].ToLowerInvariant() switch
+            {
+                "user" => string.Equals(parts[1], user.Id, StringComparison.OrdinalIgnoreCase),
+                "group" => user.Groups.Contains(parts[1]),
+                _ => false,
+            };
+            if (allowed)
+                return ValueTask.FromResult(true);
+        }
+
+        return ValueTask.FromResult(false);
+    }
+
+    private static PrefectWorkspace ToWorkspace(string id, WorkspaceOptions ws) =>
+        new(id, ws.Name ?? id, new Uri(ws.ApiUrl.TrimEnd('/') + "/"), ws.AuthString);
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,62}$")]
+    internal static partial Regex WorkspaceIdPattern();
+}
+
+/// <summary>Valide la configuration au démarrage pour échouer tôt plutôt qu'à la première requête.</summary>
+public sealed class GatewayOptionsValidator : IValidateOptions<GatewayOptions>
+{
+    public ValidateOptionsResult Validate(string? name, GatewayOptions options)
+    {
+        var errors = new List<string>();
+
+        foreach (var (id, ws) in options.Workspaces)
+        {
+            if (!ConfigurationStores.WorkspaceIdPattern().IsMatch(id))
+                errors.Add($"Workspace '{id}' : identifiant invalide (attendu : minuscules, chiffres, tirets).");
+            if (!Uri.TryCreate(ws.ApiUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                errors.Add($"Workspace '{id}' : ApiUrl doit être une URL http(s) absolue.");
+            if (ws.AuthString is { } auth && !auth.Contains(':'))
+                errors.Add($"Workspace '{id}' : AuthString doit être au format 'user:password'.");
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in options.ApiKeys)
+        {
+            if (string.IsNullOrWhiteSpace(key.Id) || !ids.Add(key.Id))
+                errors.Add($"Clé API '{key.Id}' : Id manquant ou dupliqué.");
+            if (string.IsNullOrWhiteSpace(key.UserId))
+                errors.Add($"Clé API '{key.Id}' : UserId manquant.");
+            if (key.Hash.Length != 64 || !key.Hash.All(Uri.IsHexDigit))
+                errors.Add($"Clé API '{key.Id}' : Hash doit être un SHA-256 hexadécimal (64 caractères).");
+        }
+
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+}
