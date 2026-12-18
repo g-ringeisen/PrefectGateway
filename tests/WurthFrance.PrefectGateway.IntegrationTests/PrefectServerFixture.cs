@@ -20,7 +20,17 @@ public sealed class PrefectServerFixture : IAsyncLifetime
     public string AuthString { get; private set; } = "admin:pass";
     public string? SkipReason { get; private set; }
 
+    /// <summary>Données de test créées dans Prefect (vides si Prefect est indisponible).</summary>
+    public PrefectTestData Data { get; } = new();
+
     public async Task InitializeAsync()
+    {
+        await StartPrefectAsync();
+        if (ApiUrl is not null)
+            await Data.SeedAsync(ApiUrl, AuthString);
+    }
+
+    private async Task StartPrefectAsync()
     {
         var url = Environment.GetEnvironmentVariable("PREFECTGW_TEST_PREFECT_URL");
         if (!string.IsNullOrWhiteSpace(url))

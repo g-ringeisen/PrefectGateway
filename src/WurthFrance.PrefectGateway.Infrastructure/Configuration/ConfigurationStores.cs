@@ -7,10 +7,10 @@ using WurthFrance.PrefectGateway.Core.Workspaces;
 namespace WurthFrance.PrefectGateway.Infrastructure.Configuration;
 
 /// <summary>
-/// Workspaces, clés API et règle d'accès lus depuis la configuration.
+/// Workspaces et clés API lus depuis la configuration.
 /// Relit la configuration à chaque modification (IOptionsMonitor).
 /// </summary>
-public sealed partial class ConfigurationStores : IWorkspaceStore, IApiKeyStore, IAccessPolicy
+public sealed partial class ConfigurationStores : IWorkspaceStore, IApiKeyStore
 {
     private readonly IOptionsMonitor<GatewayOptions> _options;
 
@@ -50,30 +50,6 @@ public sealed partial class ConfigurationStores : IWorkspaceStore, IApiKeyStore,
             key.ExpiresAt));
     }
 
-    public ValueTask<bool> CanAccessWorkspaceAsync(GatewayUser user, PrefectWorkspace workspace, CancellationToken cancellationToken = default)
-    {
-        if (!_options.CurrentValue.Workspaces.TryGetValue(workspace.Id, out var ws))
-            return ValueTask.FromResult(false);
-
-        foreach (var principal in ws.AllowedPrincipals)
-        {
-            var parts = principal.Split(':', 2);
-            if (parts.Length != 2)
-                continue;
-
-            var allowed = parts[0].ToLowerInvariant() switch
-            {
-                "user" => string.Equals(parts[1], user.Id, StringComparison.OrdinalIgnoreCase),
-                "group" => user.Groups.Contains(parts[1]),
-                _ => false,
-            };
-            if (allowed)
-                return ValueTask.FromResult(true);
-        }
-
-        return ValueTask.FromResult(false);
-    }
-
     private static PrefectWorkspace ToWorkspace(string id, WorkspaceOptions ws) =>
         new(id, ws.Name ?? id, new Uri(ws.ApiUrl.TrimEnd('/') + "/"), ws.AuthString);
 
@@ -96,6 +72,34 @@ public sealed class GatewayOptionsValidator : IValidateOptions<GatewayOptions>
                 errors.Add($"Workspace '{id}' : ApiUrl doit être une URL http(s) absolue.");
             if (ws.AuthString is { } auth && !auth.Contains(':'))
                 errors.Add($"Workspace '{id}' : AuthString doit être au format 'user:password'.");
+
+            for (var i = 0; i < ws.Grants.Count; i++)
+            {
+                var grant = ws.Grants[i];
+                var where = $"Workspace '{id}', droit #{i}";
+                if (grant.Principals.Count == 0)
+                    errors.Add($"{where} : Principals vide.");
+                foreach (var principal in grant.Principals)
+                {
+                    var parts = principal.Split(':', 2);
+                    if (parts.Length != 2 || parts[1].Length == 0 || parts[0].ToLowerInvariant() is not ("user" or "group"))
+                        errors.Add($"{where} : principal '{principal}' invalide (attendu 'user:...' ou 'group:...').");
+                }
+                foreach (var action in grant.Actions)
+                {
+                    if (!Enum.TryParse<DeploymentAction>(action, ignoreCase: true, out var parsed) || parsed == DeploymentAction.None
+                        || !Enum.IsDefined(parsed))
+                        errors.Add($"{where} : action '{action}' inconnue (View, Run, Cancel).");
+                }
+                var d = grant.Deployments;
+                if (!d.All && d.Tags.Count == 0 && d.Names.Count == 0 && d.Ids.Count == 0)
+                    errors.Add($"{where} : aucun déploiement sélectionné (All, Tags, Names ou Ids).");
+                foreach (var fullName in d.Names)
+                {
+                    if (fullName.Split('/') is not [{ Length: > 0 }, { Length: > 0 }])
+                        errors.Add($"{where} : nom '{fullName}' invalide (attendu 'flux/déploiement').");
+                }
+            }
         }
 
         var ids = new HashSet<string>(StringComparer.Ordinal);

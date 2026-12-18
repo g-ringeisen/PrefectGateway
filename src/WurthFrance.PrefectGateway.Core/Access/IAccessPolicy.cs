@@ -4,10 +4,33 @@ using WurthFrance.PrefectGateway.Core.Workspaces;
 namespace WurthFrance.PrefectGateway.Core.Access;
 
 /// <summary>
-/// Décide ce qu'un utilisateur peut faire. Phase 1 : uniquement l'accès au workspace.
-/// Les phases suivantes y ajouteront les portées (déploiements, runs possédés…) et les actions.
+/// Décide ce qu'un utilisateur peut faire dans un workspace.
 /// </summary>
 public interface IAccessPolicy
 {
+    /// <summary>
+    /// L'utilisateur a-t-il au moins un droit sur ce workspace ? Ne contacte pas Prefect :
+    /// sert à décider si le workspace existe pour lui (sinon 404) et à lister ses workspaces.
+    /// </summary>
     ValueTask<bool> CanAccessWorkspaceAsync(GatewayUser user, PrefectWorkspace workspace, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Portée effective : déploiements (et flux associés) visibles, lançables, annulables.
+    /// Peut interroger Prefect (avec cache) pour résoudre les sélecteurs (tags, noms).
+    /// </summary>
+    ValueTask<AccessScope> GetScopeAsync(GatewayUser user, PrefectWorkspace workspace, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Vérifie l'appartenance de flow runs à des déploiements, avec les droits admin du workspace.
+/// Sert aux routes dont la donnée n'indique pas directement son déploiement (logs, artefacts, task runs…).
+/// </summary>
+public interface IFlowRunOwnership
+{
+    /// <summary>Renvoie le sous-ensemble de <paramref name="flowRunIds"/> appartenant à <paramref name="deploymentIds"/>.</summary>
+    ValueTask<IReadOnlySet<Guid>> FilterByDeploymentsAsync(
+        PrefectWorkspace workspace,
+        IReadOnlyCollection<Guid> flowRunIds,
+        IReadOnlySet<Guid> deploymentIds,
+        CancellationToken cancellationToken = default);
 }

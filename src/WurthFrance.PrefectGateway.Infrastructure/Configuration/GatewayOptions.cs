@@ -14,6 +14,17 @@ public sealed class GatewayOptions
     public Dictionary<string, WorkspaceOptions> Workspaces { get; set; } = new(StringComparer.Ordinal);
 
     public List<ApiKeyOptions> ApiKeys { get; set; } = [];
+
+    public AccessOptions Access { get; set; } = new();
+}
+
+public sealed class AccessOptions
+{
+    /// <summary>
+    /// Durée de cache de la liste des déploiements de chaque workspace (résolution des tags et noms).
+    /// Un nouveau déploiement devient visible au plus tard après ce délai.
+    /// </summary>
+    public int DeploymentCacheSeconds { get; set; } = 60;
 }
 
 public sealed class WorkspaceOptions
@@ -27,10 +38,38 @@ public sealed class WorkspaceOptions
     public string? AuthString { get; set; }
 
     /// <summary>
-    /// Qui peut utiliser ce workspace : "user:{id}" ou "group:{nom}". Vide = personne.
-    /// Provisoire : remplacé en phase 2 par les droits par déploiement.
+    /// Droits sur les déploiements du workspace. Aucun droit = workspace invisible pour tous.
     /// </summary>
-    public List<string> AllowedPrincipals { get; set; } = [];
+    public List<GrantOptions> Grants { get; set; } = [];
+}
+
+/// <summary>
+/// Un droit : qui ("user:{id}", "group:{nom}"), sur quels déploiements, pour quelles actions.
+/// </summary>
+public sealed class GrantOptions
+{
+    public List<string> Principals { get; set; } = [];
+
+    public DeploymentSelectorOptions Deployments { get; set; } = new();
+
+    /// <summary>"View", "Run", "Cancel". Run et Cancel impliquent View. Vide = View.</summary>
+    /// <remarks>Pas de valeur par défaut dans la liste : le binder de configuration ajouterait à la suite.</remarks>
+    public List<string> Actions { get; set; } = [];
+}
+
+/// <summary>Un déploiement est retenu s'il correspond à au moins un critère.</summary>
+public sealed class DeploymentSelectorOptions
+{
+    /// <summary>Tous les déploiements du workspace.</summary>
+    public bool All { get; set; }
+
+    /// <summary>Tags Prefect (sensibles à la casse), ex. "gw:finance".</summary>
+    public List<string> Tags { get; set; } = [];
+
+    /// <summary>Noms complets "flux/déploiement".</summary>
+    public List<string> Names { get; set; } = [];
+
+    public List<Guid> Ids { get; set; } = [];
 }
 
 public sealed class ApiKeyOptions

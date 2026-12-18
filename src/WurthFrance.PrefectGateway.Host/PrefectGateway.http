@@ -26,8 +26,29 @@ Authorization: Bearer {{apiKey}}
 ### Sans clé — attendu : 401 {"detail": ...}
 GET {{baseUrl}}/api/workspaces/{{workspace}}/admin/version
 
-### Route hors catalogue — attendu : 403 "This Prefect API route is not exposed by PrefectGateway."
+### Déploiements visibles (filtrés selon les droits) — attendu : 200 [...]
 POST {{baseUrl}}/api/workspaces/{{workspace}}/deployments/filter
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"limit": 10}
+
+### Derniers flow runs visibles — attendu : 200 [...]
+POST {{baseUrl}}/api/workspaces/{{workspace}}/flow_runs/filter
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"limit": 10, "sort": "START_TIME_DESC"}
+
+### Logs sans liste de runs — attendu : 422 "logs/filter requires logs.flow_run_id.any_ ..."
+POST {{baseUrl}}/api/workspaces/{{workspace}}/logs/filter
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"logs": {"level": {"ge_": 0}}}
+
+### Route hors catalogue — attendu : 403 "This Prefect API route is not exposed by PrefectGateway."
+POST {{baseUrl}}/api/workspaces/{{workspace}}/variables/filter
 Authorization: Bearer {{apiKey}}
 Content-Type: application/json
 

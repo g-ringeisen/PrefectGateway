@@ -100,10 +100,43 @@ public class RouteCatalogTests
     }
 
     [Fact]
-    public void Default_catalog_exposes_only_technical_routes()
+    public void Default_catalog_exposes_no_write_route_and_scopes_every_business_route()
     {
-        var names = PrefectRoutes.CreateDefault().Rules.Select(r => r.Name).Order().ToArray();
+        var rules = PrefectRoutes.CreateDefault().Rules;
+        var technical = new[] { "health", "hello", "admin.version", "csrf-token" };
 
-        Assert.Equal(["admin.version", "csrf-token", "health", "hello"], names);
+        // Lecture seule : les seuls POST sont des requêtes de filtrage / comptage / pagination.
+        Assert.All(rules.Where(r => r.Method == "POST"), r =>
+            Assert.Matches("/(filter|count|paginate)$", r.Template));
+        Assert.All(rules, r => Assert.Contains(r.Method, new[] { "GET", "POST" }));
+
+        // Seules les routes techniques échappent au contrôle de portée.
+        Assert.Equal(technical.Order(), rules.Where(r => r.Handling == RouteHandling.Passthrough).Select(r => r.Name).Order());
+    }
+
+    [Theory]
+    [InlineData("POST", "deployments/filter", RouteHandling.ScopedList)]
+    [InlineData("POST", "logs/filter", RouteHandling.ScopedLogs)]
+    [InlineData("GET", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60", RouteHandling.PathDeployment)]
+    [InlineData("GET", "deployments/name/etl/daily", RouteHandling.ResponseDeployment)]
+    [InlineData("GET", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60", RouteHandling.ResponseFlowRun)]
+    [InlineData("GET", "artifacts/my-report/latest", RouteHandling.ResponseOwnedByFlowRun)]
+    public void Default_catalog_routes_are_matched_to_their_handling(string method, string path, RouteHandling expected)
+    {
+        Assert.Equal(expected, PrefectRoutes.CreateDefault().Match(method, path).Rule!.Handling);
+    }
+
+    [Theory]
+    [InlineData("POST", "deployments/")]                       // création
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run")]
+    [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state")]
+    [InlineData("DELETE", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60")]
+    [InlineData("POST", "flow_runs/history")]
+    [InlineData("POST", "block_documents/filter")]
+    [InlineData("POST", "variables/filter")]
+    [InlineData("GET", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/graph")] // v1 non exposée
+    public void Phase_2_does_not_expose_writes_or_other_resources(string method, string path)
+    {
+        Assert.Equal(RouteMatchStatus.NotExposed, PrefectRoutes.CreateDefault().Match(method, path).Status);
     }
 }

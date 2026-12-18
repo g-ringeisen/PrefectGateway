@@ -27,12 +27,36 @@ PREFECT_API_KEY=pgw_...        # clé personnelle émise par la gateway
 ## Pipeline d'une requête
 
 `/api/workspaces/{workspace}/{path}` → authentification (clé API ou cookie OIDC) → workspace
-accessible ? (sinon 404) → route dans le catalogue ? (sinon 403) → transfert vers Prefect avec
-l'auth string du workspace → audit. Les identifiants de l'utilisateur ne sont jamais transmis à
-Prefect (liste blanche de headers) et le chemin transmis est celui validé par le catalogue.
+accessible ? (sinon 404) → route dans le catalogue ? (sinon 403) → application de la portée →
+transfert vers Prefect avec l'auth string du workspace → audit. Les identifiants de l'utilisateur
+ne sont jamais transmis à Prefect (liste blanche de headers) et le chemin transmis est celui
+validé par le catalogue.
 
-Phase 1 : seules les routes techniques sont ouvertes (`health`, `hello`, `admin/version`,
-`csrf-token`). Les routes métier arrivent avec le modèle de droits par déploiement.
+## Droits et portée
+
+Les droits portent sur les **déploiements**. Tout le reste en découle :
+
+| Objet | Visible si… |
+|---|---|
+| Déploiement | il est sélectionné par un droit de l'utilisateur |
+| Flux | au moins un de ses déploiements est visible |
+| Flow run | son déploiement est visible (les runs sans déploiement ne sont visibles par personne) |
+| Task run, log, artefact | son flow run est visible |
+
+Comment la portée est appliquée, selon la route (catalogue : `src/…Core/Routing/PrefectRoutes.cs`) :
+
+- **Listes** (`*/filter`, `*/count`, `*/paginate` des déploiements, flux, flow runs, task runs,
+  artefacts) : le corps JSON est réécrit avec `deployments.id.any_` = déploiements autorisés et
+  `deployments.operator` forcé à `and_`. Prefect combine toujours ce filtre en ET avec les autres.
+- **`logs/filter`** : `logs.flow_run_id.any_` est obligatoire (sinon 422) et restreint aux runs
+  autorisés ; `logs.operator` est forcé à `and_`.
+- **Lecture d'un objet** : l'identifiant du chemin, ou le contenu de la réponse, est vérifié. Un objet
+  hors de portée renvoie le même 404 qu'un objet inexistant.
+- Corps JSON ambigu (clé dupliquée, mauvais type, imbrication excessive) : refusé (422).
+- Si les droits ne peuvent pas être résolus (Prefect injoignable) : refus (502), jamais d'accès par défaut.
+
+Lecture seule pour l'instant : aucune route d'écriture n'est exposée (lancement et annulation en phase 3).
+`artifacts/{key}/latest` renvoie 404 si la dernière version de la clé appartient à un run hors de portée.
 
 ## Configuration
 
@@ -43,15 +67,30 @@ Phase 1 : seules les routes techniques sont ouvertes (`health`, `hello`, `admin/
       "Name": "Production",
       "ApiUrl": "http://prefect-prod:4200/api",
       "AuthString": "<secret : user-secrets / variable d'environnement>",
-      "AllowedPrincipals": [ "group:etl-users", "user:alice" ]   // vide = personne
+      "Grants": [                                  // aucun droit = workspace invisible
+        {
+          "Principals": [ "group:etl-finance" ],   // "user:{id}" ou "group:{nom}"
+          "Deployments": { "Tags": [ "gw:finance" ] },
+          "Actions": [ "View" ]                    // View, Run, Cancel (Run/Cancel impliquent View)
+        },
+        {
+          "Principals": [ "user:alice" ],
+          "Deployments": { "Names": [ "etl/daily" ], "Ids": [ ] }  // ou "All": true
+        }
+      ]
     }
   },
-  "ApiKeys": [ /* générées par la commande ci-dessous */ ]
+  "ApiKeys": [ /* générées par la commande ci-dessous */ ],
+  "Access": { "DeploymentCacheSeconds": 60 }       // délai de prise en compte d'un nouveau déploiement
 },
 "Authentication": {
   "Oidc": { "Authority": "", "ClientId": "", "ClientSecret": "" }  // vide = clés API seulement
 }
 ```
+
+Un déploiement est retenu par un droit s'il correspond à au moins un critère (`All`, `Tags`,
+`Names` au format `flux/déploiement`, `Ids`). Les tags sont sensibles à la casse, comme dans Prefect.
+La configuration est validée au démarrage.
 
 Générer une clé API (la clé s'affiche une seule fois, seule son empreinte est stockée) :
 

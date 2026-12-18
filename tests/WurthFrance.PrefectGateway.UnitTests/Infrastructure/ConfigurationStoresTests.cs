@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Options;
+using WurthFrance.PrefectGateway.Core.Access;
 using WurthFrance.PrefectGateway.Core.Identity;
+using WurthFrance.PrefectGateway.Infrastructure.Access;
 using WurthFrance.PrefectGateway.Infrastructure.Configuration;
 
 namespace WurthFrance.PrefectGateway.UnitTests.Infrastructure;
@@ -17,7 +19,10 @@ public class ConfigurationStoresTests
             {
                 ApiUrl = "http://prefect:4200/api",
                 AuthString = "admin:secret",
-                AllowedPrincipals = ["user:alice", "group:etl-users", "malformed"],
+                Grants =
+                [
+                    new GrantOptions { Principals = ["group:etl-users"], Deployments = new() { Tags = ["gw:etl"] }, Actions = ["View", "run"] },
+                ],
             },
         },
         ApiKeys =
@@ -40,29 +45,6 @@ public class ConfigurationStoresTests
     }
 
     [Fact]
-    public async Task Access_is_granted_by_user_or_group_and_denied_otherwise()
-    {
-        var stores = CreateStores(SampleOptions());
-        var ws = (await stores.FindAsync("prod"))!;
-
-        Assert.True(await stores.CanAccessWorkspaceAsync(User("alice"), ws));
-        Assert.True(await stores.CanAccessWorkspaceAsync(User("ALICE"), ws));
-        Assert.True(await stores.CanAccessWorkspaceAsync(User("bob", "ETL-Users"), ws));
-        Assert.False(await stores.CanAccessWorkspaceAsync(User("bob", "other"), ws));
-        Assert.False(await stores.CanAccessWorkspaceAsync(User("malformed"), ws));
-    }
-
-    [Fact]
-    public async Task Workspace_without_principals_is_closed()
-    {
-        var options = SampleOptions();
-        options.Workspaces["prod"].AllowedPrincipals.Clear();
-        var stores = CreateStores(options);
-
-        Assert.False(await stores.CanAccessWorkspaceAsync(User("alice"), (await stores.FindAsync("prod"))!));
-    }
-
-    [Fact]
     public async Task Api_key_is_found_by_hash_only()
     {
         var stores = CreateStores(SampleOptions());
@@ -82,7 +64,16 @@ public class ConfigurationStoresTests
         {
             Workspaces =
             {
-                ["Bad Id"] = new WorkspaceOptions { ApiUrl = "ftp://x", AuthString = "nocolon" },
+                ["Bad Id"] = new WorkspaceOptions
+                {
+                    ApiUrl = "ftp://x",
+                    AuthString = "nocolon",
+                    Grants =
+                    [
+                        new GrantOptions { Principals = [], Deployments = new(), Actions = ["Delete"] },
+                        new GrantOptions { Principals = ["alice", "role:x"], Deployments = new() { Names = ["no-slash"] } },
+                    ],
+                },
             },
             ApiKeys = [new ApiKeyOptions { Id = "k", UserId = "", Hash = "abc" }],
         };
@@ -90,13 +81,26 @@ public class ConfigurationStoresTests
         var result = new GatewayOptionsValidator().Validate(null, options);
 
         Assert.True(result.Failed);
-        Assert.Equal(5, result.Failures!.Count());
+        // 3 workspace + 3 premier droit (principals, action, sélection) + 3 second (2 principals, nom) + 2 clé
+        Assert.Equal(11, result.Failures!.Count());
     }
 
     [Fact]
     public void Validator_accepts_sample_configuration()
     {
         Assert.True(new GatewayOptionsValidator().Validate(null, SampleOptions()).Succeeded);
+    }
+
+    [Fact]
+    public void Grant_options_are_mapped_and_imply_view()
+    {
+        var grant = GrantAccessPolicy.ToGrant(SampleOptions().Workspaces["prod"].Grants[0]);
+
+        Assert.Equal(DeploymentAction.View | DeploymentAction.Run, grant.Actions);
+        Assert.Contains("gw:etl", grant.Deployments.Tags);
+
+        var viewOnly = GrantAccessPolicy.ToGrant(new GrantOptions { Principals = ["user:a"], Deployments = new() { All = true } });
+        Assert.Equal(DeploymentAction.View, viewOnly.Actions);
     }
 
     private sealed class StaticOptionsMonitor(GatewayOptions value) : IOptionsMonitor<GatewayOptions>

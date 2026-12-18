@@ -1,21 +1,54 @@
 namespace WurthFrance.PrefectGateway.Core.Routing;
 
 /// <summary>
-/// Traitement appliqué à une route exposée.
-/// Phase 1 : uniquement le transfert direct. Les phases suivantes ajouteront
-/// le filtrage des listes, la vérification des éléments et les actions.
+/// Traitement appliqué à une route exposée. Chaque valeur décrit comment la portée
+/// de l'utilisateur (déploiements visibles) est appliquée.
 /// </summary>
 public enum RouteHandling
 {
-    /// <summary>Transmise telle quelle à Prefect (routes techniques sans donnée métier).</summary>
+    /// <summary>Transmise telle quelle (routes techniques sans donnée métier).</summary>
     Passthrough,
+
+    /// <summary>Liste filtrée : le corps JSON est réécrit pour restreindre "deployments" (deployments, flows, flow_runs, task_runs, artifacts).</summary>
+    ScopedList,
+
+    /// <summary>logs/filter : flow_run_id.any_ obligatoire, restreint aux runs autorisés.</summary>
+    ScopedLogs,
+
+    /// <summary>Le paramètre {id} du chemin est un déploiement : vérifié avant transfert.</summary>
+    PathDeployment,
+
+    /// <summary>Le paramètre {id} du chemin est un flux : vérifié avant transfert.</summary>
+    PathFlow,
+
+    /// <summary>Le paramètre {id} du chemin est un flow run : son déploiement est vérifié avant transfert.</summary>
+    PathFlowRun,
+
+    /// <summary>La réponse est un déploiement : son "id" est vérifié avant de la renvoyer.</summary>
+    ResponseDeployment,
+
+    /// <summary>La réponse est un flux : son "id" est vérifié avant de la renvoyer.</summary>
+    ResponseFlow,
+
+    /// <summary>La réponse est un flow run : son "deployment_id" est vérifié avant de la renvoyer.</summary>
+    ResponseFlowRun,
+
+    /// <summary>La réponse porte un "flow_run_id" (task run, artefact) : le déploiement de ce run est vérifié.</summary>
+    ResponseOwnedByFlowRun,
 }
 
 /// <summary>
 /// Une route de l'API Prefect exposée par la gateway.
 /// Template : segments séparés par '/', littéraux ou paramètres <c>{nom}</c> / <c>{nom:uuid}</c>.
+/// <paramref name="NotFoundDetail"/> : message renvoyé (404) quand l'objet est hors de portée,
+/// identique à celui d'un objet inexistant pour ne pas révéler son existence.
 /// </summary>
-public sealed record RouteRule(string Name, string Method, string Template, RouteHandling Handling);
+public sealed record RouteRule(
+    string Name,
+    string Method,
+    string Template,
+    RouteHandling Handling,
+    string NotFoundDetail = "Not found.");
 
 public enum RouteMatchStatus
 {

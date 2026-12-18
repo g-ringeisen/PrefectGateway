@@ -67,11 +67,11 @@ public sealed class GatewayTests : IDisposable
     }
 
     [Theory]
-    [InlineData("test")]          // existe mais bob n'y a pas accès
+    [InlineData("test")]          // existe mais carol n'y a aucun droit
     [InlineData("does-not-exist")]
     public async Task Inaccessible_and_unknown_workspaces_look_the_same(string workspace)
     {
-        var response = await _factory.CreateClientWithKey(GatewayFactory.BobKey).GetAsync($"/api/workspaces/{workspace}/admin/version");
+        var response = await _factory.CreateClientWithKey(GatewayFactory.CarolKey).GetAsync($"/api/workspaces/{workspace}/admin/version");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("Workspace not found.", await DetailAsync(response));
@@ -79,9 +79,10 @@ public sealed class GatewayTests : IDisposable
 
     [Theory]
     [InlineData("GET", "admin/settings")]
-    [InlineData("POST", "flows/filter")]
-    [InlineData("POST", "deployments/filter")]
-    [InlineData("GET", "block_documents")]
+    [InlineData("POST", "block_documents/filter")]
+    [InlineData("POST", "variables/filter")]
+    [InlineData("POST", "deployments/")]
+    [InlineData("POST", "flow_runs/history")]
     [InlineData("DELETE", "admin/version")]
     public async Task Routes_outside_the_catalog_are_refused(string method, string path)
     {
@@ -114,14 +115,26 @@ public sealed class GatewayTests : IDisposable
     }
 
     [Fact]
+    public async Task Scoped_route_fails_closed_when_rights_cannot_be_resolved()
+    {
+        var response = await _factory.CreateClientWithKey(GatewayFactory.AliceKey)
+            .PostAsJsonAsync("/api/workspaces/down/deployments/filter", new { });
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal("PrefectGateway could not resolve access rights.", await DetailAsync(response));
+    }
+
+    [Fact]
     public async Task Me_lists_only_accessible_workspaces()
     {
         var alice = await _factory.CreateClientWithKey(GatewayFactory.AliceKey).GetFromJsonAsync<JsonElement>("/gateway/me");
         var bob = await _factory.CreateClientWithKey(GatewayFactory.BobKey).GetFromJsonAsync<JsonElement>("/gateway/me");
+        var carol = await _factory.CreateClientWithKey(GatewayFactory.CarolKey).GetFromJsonAsync<JsonElement>("/gateway/me");
 
         Assert.Equal("alice", alice.GetProperty("id").GetString());
         Assert.Equal(3, alice.GetProperty("workspaces").GetArrayLength());
-        Assert.Equal(0, bob.GetProperty("workspaces").GetArrayLength());
+        Assert.Equal(1, bob.GetProperty("workspaces").GetArrayLength());
+        Assert.Equal(0, carol.GetProperty("workspaces").GetArrayLength());
     }
 
     // ---------- Avec un vrai Prefect ----------
