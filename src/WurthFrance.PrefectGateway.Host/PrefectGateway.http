@@ -1,0 +1,42 @@
+# Requêtes de test de la gateway, à lancer depuis Visual Studio (lien « Envoyer la requête »).
+#
+# Prérequis :
+#   1. Prefect local : $env:PREFECT_SERVER_API_AUTH_STRING = "admin:pass"; prefect server start --host 127.0.0.1 --port 4200
+#   2. Secrets utilisateur du projet Host : AuthString du workspace "local" + une clé API (voir README).
+#   3. Gateway lancée avec le profil "http".
+#   4. Environnement "dev" sélectionné en haut de l'éditeur ; la clé en clair va dans
+#      http-client.env.json.user (ignoré par git) :
+#        { "dev": { "apiKey": "pgw_..." } }
+
+### Sonde de vie de la gateway (anonyme) — attendu : 200 "ok"
+GET {{baseUrl}}/healthz
+
+### Utilisateur courant et workspaces accessibles — attendu : 200
+GET {{baseUrl}}/gateway/me
+Authorization: Bearer {{apiKey}}
+
+### Santé Prefect via la gateway — attendu : 200 true
+GET {{baseUrl}}/api/workspaces/{{workspace}}/health
+Authorization: Bearer {{apiKey}}
+
+### Version Prefect via la gateway — attendu : 200 "3.x.y"
+GET {{baseUrl}}/api/workspaces/{{workspace}}/admin/version
+Authorization: Bearer {{apiKey}}
+
+### Sans clé — attendu : 401 {"detail": ...}
+GET {{baseUrl}}/api/workspaces/{{workspace}}/admin/version
+
+### Route hors catalogue — attendu : 403 "This Prefect API route is not exposed by PrefectGateway."
+POST {{baseUrl}}/api/workspaces/{{workspace}}/deployments/filter
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{}
+
+### Workspace inconnu ou non autorisé — attendu : 404 "Workspace not found."
+GET {{baseUrl}}/api/workspaces/n-existe-pas/admin/version
+Authorization: Bearer {{apiKey}}
+
+### Chemin piégé (slash encodé) — attendu : 400 "Invalid path."
+GET {{baseUrl}}/api/workspaces/{{workspace}}/admin%2Fversion
+Authorization: Bearer {{apiKey}}

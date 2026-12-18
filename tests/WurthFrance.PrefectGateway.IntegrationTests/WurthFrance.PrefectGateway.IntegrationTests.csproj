@@ -1,10 +1,12 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- Appliqué automatiquement par Visual Studio et dotnet test : vise un Prefect local s'il tourne. -->
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)..\local-prefect.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <ItemGroup>

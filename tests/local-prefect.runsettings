@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fait tourner les tests d'intégration contre un Prefect local (127.0.0.1:4200, auth string admin:pass).
+  Appliqué automatiquement par Visual Studio et dotnet test (RunSettingsFilePath du projet IntegrationTests).
+  Commande pour démarrer ce Prefect local : voir README.md, section Tests.
+  S'il ne répond pas, la fixture essaie Docker, puis ignore les tests qui en dépendent.
+  Attention : pas de double tiret dans ce commentaire, XML l'interdit.
+-->
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <PREFECTGW_TEST_PREFECT_URL>http://127.0.0.1:4200/api</PREFECTGW_TEST_PREFECT_URL>
+      <PREFECTGW_TEST_PREFECT_AUTH>admin:pass</PREFECTGW_TEST_PREFECT_AUTH>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>

@@ -62,16 +62,41 @@ dotnet run --project src/WurthFrance.PrefectGateway.Host -- generate-api-key --u
 Endpoints propres à la gateway : `GET /healthz` (anonyme), `GET /gateway/me`,
 `GET /gateway/login` et `POST /gateway/logout` (si OIDC est configuré).
 
+## Lancer en local avec Visual Studio
+
+Visual Studio 2026 (18.x) ouvre `PrefectGateway.slnx` directement.
+
+1. Démarrer un Prefect local (commande en fin de section Tests).
+2. Définir `WurthFrance.PrefectGateway.Host` comme projet de démarrage.
+3. Clic droit sur le projet Host → *Gérer les secrets utilisateur* :
+   ```json
+   {
+     "Gateway:Workspaces:local:AuthString": "admin:pass",
+     "Gateway:ApiKeys:0:Id": "dev",
+     "Gateway:ApiKeys:0:UserId": "<vous>",
+     "Gateway:ApiKeys:0:Groups:0": "prefect-users",
+     "Gateway:ApiKeys:0:Hash": "<empreinte donnée par generate-api-key>"
+   }
+   ```
+4. F5 avec le profil `http` (http://localhost:5296).
+5. Ouvrir `PrefectGateway.http` dans le projet Host, choisir l'environnement `dev` et mettre
+   la clé en clair dans `http-client.env.json.user` (ignoré par git) :
+   `{ "dev": { "apiKey": "pgw_..." } }`. Chaque requête indique le résultat attendu.
+
 ## Tests
 
 ```powershell
 dotnet test PrefectGateway.slnx
 ```
 
+Ou depuis l'Explorateur de tests de Visual Studio, sans configuration :
+`tests/local-prefect.runsettings` est appliqué automatiquement au projet d'intégration.
+
 Les tests qui ont besoin de Prefect utilisent, dans l'ordre :
-1. `PREFECTGW_TEST_PREFECT_URL` (+ `PREFECTGW_TEST_PREFECT_AUTH`, défaut `admin:pass`) ;
-2. sinon un conteneur `prefecthq/prefect` via Testcontainers ;
-3. sinon ils sont ignorés.
+1. le Prefect local défini par `PREFECTGW_TEST_PREFECT_URL` (+ `PREFECTGW_TEST_PREFECT_AUTH`),
+   soit `http://127.0.0.1:4200/api` et `admin:pass` via le `.runsettings`, s'il répond ;
+2. sinon un conteneur `prefecthq/prefect` via Testcontainers (Docker démarré) ;
+3. sinon ils sont ignorés (pas en échec).
 
 Serveur Prefect local pour les tests, sans Docker :
 

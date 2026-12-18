@@ -5,8 +5,8 @@ namespace WurthFrance.PrefectGateway.IntegrationTests;
 
 /// <summary>
 /// Fournit un vrai serveur Prefect protégé par une auth string :
-/// 1. si PREFECTGW_TEST_PREFECT_URL est défini (ex. "http://127.0.0.1:4200/api"), on l'utilise
-///    avec PREFECTGW_TEST_PREFECT_AUTH (défaut "admin:pass") ;
+/// 1. si PREFECTGW_TEST_PREFECT_URL est défini (cf. tests/local-prefect.runsettings) et répond,
+///    on l'utilise avec PREFECTGW_TEST_PREFECT_AUTH (défaut "admin:pass") ;
 /// 2. sinon on démarre un conteneur Prefect via Testcontainers ;
 /// 3. sans Docker, les tests qui ont besoin de Prefect sont ignorés (les autres tournent).
 /// </summary>
@@ -25,9 +25,15 @@ public sealed class PrefectServerFixture : IAsyncLifetime
         var url = Environment.GetEnvironmentVariable("PREFECTGW_TEST_PREFECT_URL");
         if (!string.IsNullOrWhiteSpace(url))
         {
-            ApiUrl = new Uri(url.TrimEnd('/') + "/");
-            AuthString = Environment.GetEnvironmentVariable("PREFECTGW_TEST_PREFECT_AUTH") ?? AuthString;
-            return;
+            var auth = Environment.GetEnvironmentVariable("PREFECTGW_TEST_PREFECT_AUTH") ?? AuthString;
+            var candidate = new Uri(url.TrimEnd('/') + "/");
+            if (await RespondsAsync(candidate))
+            {
+                ApiUrl = candidate;
+                AuthString = auth;
+                return;
+            }
+            // Prefect local non démarré : on tente Docker, puis on ignore les tests.
         }
 
         try
@@ -46,7 +52,21 @@ public sealed class PrefectServerFixture : IAsyncLifetime
         }
         catch (Exception ex)
         {
-            SkipReason = $"Pas de serveur Prefect de test (Docker indisponible ? définir PREFECTGW_TEST_PREFECT_URL) : {ex.GetType().Name}";
+            SkipReason = $"Pas de serveur Prefect de test : ni Prefect local ({url ?? "PREFECTGW_TEST_PREFECT_URL non défini"}), ni Docker ({ex.GetType().Name}).";
+        }
+    }
+
+    private static async Task<bool> RespondsAsync(Uri apiUrl)
+    {
+        try
+        {
+            using var probe = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var response = await probe.GetAsync(new Uri(apiUrl, "health"));
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
