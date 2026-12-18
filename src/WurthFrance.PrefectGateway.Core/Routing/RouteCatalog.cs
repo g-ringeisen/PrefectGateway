@@ -35,6 +35,12 @@ public enum RouteHandling
 
     /// <summary>La réponse porte un "flow_run_id" (task run, artefact) : le déploiement de ce run est vérifié.</summary>
     ResponseOwnedByFlowRun,
+
+    /// <summary>Lancement d'un run : droit Run sur le déploiement {id}, corps en liste blanche, tag d'auteur ajouté.</summary>
+    RunDeployment,
+
+    /// <summary>Annulation d'un run : droit Cancel sur le déploiement du run {id}, seul l'état CANCELLING est accepté.</summary>
+    CancelFlowRun,
 }
 
 /// <summary>

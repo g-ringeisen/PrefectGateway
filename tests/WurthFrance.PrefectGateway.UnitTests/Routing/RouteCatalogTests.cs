@@ -100,14 +100,20 @@ public class RouteCatalogTests
     }
 
     [Fact]
-    public void Default_catalog_exposes_no_write_route_and_scopes_every_business_route()
+    public void Default_catalog_exposes_only_controlled_writes_and_scopes_every_business_route()
     {
         var rules = PrefectRoutes.CreateDefault().Rules;
         var technical = new[] { "health", "hello", "admin.version", "csrf-token" };
 
-        // Lecture seule : les seuls POST sont des requêtes de filtrage / comptage / pagination.
+        // Les seuls POST sont des lectures (filtrage / comptage / pagination) ou les deux actions contrôlées.
         Assert.All(rules.Where(r => r.Method == "POST"), r =>
-            Assert.Matches("/(filter|count|paginate)$", r.Template));
+            Assert.True(
+                System.Text.RegularExpressions.Regex.IsMatch(r.Template, "/(filter|count|paginate)$")
+                || r.Handling is RouteHandling.RunDeployment or RouteHandling.CancelFlowRun,
+                r.Name));
+        Assert.Equal(
+            new[] { "deployments.create-flow-run", "flow_runs.cancel" },
+            rules.Where(r => r.Handling is RouteHandling.RunDeployment or RouteHandling.CancelFlowRun).Select(r => r.Name).Order());
         Assert.All(rules, r => Assert.Contains(r.Method, new[] { "GET", "POST" }));
 
         // Seules les routes techniques échappent au contrôle de portée.
@@ -121,6 +127,8 @@ public class RouteCatalogTests
     [InlineData("GET", "deployments/name/etl/daily", RouteHandling.ResponseDeployment)]
     [InlineData("GET", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60", RouteHandling.ResponseFlowRun)]
     [InlineData("GET", "artifacts/my-report/latest", RouteHandling.ResponseOwnedByFlowRun)]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run", RouteHandling.RunDeployment)]
+    [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state", RouteHandling.CancelFlowRun)]
     public void Default_catalog_routes_are_matched_to_their_handling(string method, string path, RouteHandling expected)
     {
         Assert.Equal(expected, PrefectRoutes.CreateDefault().Match(method, path).Rule!.Handling);
@@ -128,14 +136,19 @@ public class RouteCatalogTests
 
     [Theory]
     [InlineData("POST", "deployments/")]                       // création
-    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run")]
-    [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state")]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run/bulk")]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/pause_deployment")]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/schedule")]
+    [InlineData("POST", "flow_runs/bulk_set_state")]
+    [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/resume")]
+    [InlineData("POST", "task_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state")]
+    [InlineData("POST", "flow_runs/")]
     [InlineData("DELETE", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60")]
     [InlineData("POST", "flow_runs/history")]
     [InlineData("POST", "block_documents/filter")]
     [InlineData("POST", "variables/filter")]
     [InlineData("GET", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/graph")] // v1 non exposée
-    public void Phase_2_does_not_expose_writes_or_other_resources(string method, string path)
+    public void Other_writes_and_resources_are_not_exposed(string method, string path)
     {
         Assert.Equal(RouteMatchStatus.NotExposed, PrefectRoutes.CreateDefault().Match(method, path).Status);
     }

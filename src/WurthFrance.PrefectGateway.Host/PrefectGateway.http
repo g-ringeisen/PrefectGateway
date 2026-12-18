@@ -47,6 +47,30 @@ Content-Type: application/json
 
 {"logs": {"level": {"ge_": 0}}}
 
+### Lancer un run — attendu : 201 (droit Run), 403 (visible sans Run), 404 (invisible)
+# Remplacer l'id par celui d'un déploiement renvoyé par deployments/filter.
+@deploymentId = 00000000-0000-0000-0000-000000000000
+POST {{baseUrl}}/api/workspaces/{{workspace}}/deployments/{{deploymentId}}/create_flow_run
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"parameters": {}, "tags": ["manual"]}
+
+### Lancer avec job_variables — attendu : 422 "'job_variables' cannot be set through PrefectGateway."
+POST {{baseUrl}}/api/workspaces/{{workspace}}/deployments/{{deploymentId}}/create_flow_run
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"job_variables": {"image": "other:latest"}}
+
+### Annuler un run — attendu : 201 (droit Cancel), 403 (visible sans Cancel), 404 (invisible)
+@flowRunId = 00000000-0000-0000-0000-000000000000
+POST {{baseUrl}}/api/workspaces/{{workspace}}/flow_runs/{{flowRunId}}/set_state
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"state": {"type": "CANCELLING", "message": "Annulé depuis Visual Studio"}}
+
 ### Route hors catalogue — attendu : 403 "This Prefect API route is not exposed by PrefectGateway."
 POST {{baseUrl}}/api/workspaces/{{workspace}}/variables/filter
 Authorization: Bearer {{apiKey}}

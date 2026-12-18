@@ -11,6 +11,7 @@ namespace WurthFrance.PrefectGateway.IntegrationTests;
 ///                      alice (groupe finance) voit le tag Finance, bob voit "Hr/payroll" par nom ;
 /// - "misconfigured"  : même serveur, mauvaise auth string (alice voit tout) ;
 /// - "down"           : serveur injoignable (alice voit tout).
+/// dave a des droits gradués sur le flux Ops : launch (Run + Cancel), run-only (Run), view-only (View).
 /// carol a une clé valide mais aucun droit.
 /// </summary>
 public sealed class GatewayFactory(PrefectServerFixture prefect) : WebApplicationFactory<Program>
@@ -19,6 +20,7 @@ public sealed class GatewayFactory(PrefectServerFixture prefect) : WebApplicatio
     public static readonly string BobKey = ApiKeyFormat.Generate();
     public static readonly string CarolKey = ApiKeyFormat.Generate();
     public static readonly string ExpiredKey = ApiKeyFormat.Generate();
+    public static readonly string DaveKey = ApiKeyFormat.Generate();
 
     private const string Unreachable = "http://127.0.0.1:9/api";
 
@@ -39,6 +41,15 @@ public sealed class GatewayFactory(PrefectServerFixture prefect) : WebApplicatio
                 ["Gateway:Workspaces:test:Grants:0:Deployments:Tags:0"] = data.FinanceTag,
                 ["Gateway:Workspaces:test:Grants:1:Principals:0"] = "user:bob",
                 ["Gateway:Workspaces:test:Grants:1:Deployments:Names:0"] = $"{data.HrFlowName}/payroll",
+                ["Gateway:Workspaces:test:Grants:2:Principals:0"] = "user:dave",
+                ["Gateway:Workspaces:test:Grants:2:Deployments:Names:0"] = $"{data.OpsFlowName}/launch",
+                ["Gateway:Workspaces:test:Grants:2:Actions:0"] = "Run",
+                ["Gateway:Workspaces:test:Grants:2:Actions:1"] = "Cancel",
+                ["Gateway:Workspaces:test:Grants:3:Principals:0"] = "user:dave",
+                ["Gateway:Workspaces:test:Grants:3:Deployments:Ids:0"] = data.OpsRunOnly.ToString(),
+                ["Gateway:Workspaces:test:Grants:3:Actions:0"] = "Run",
+                ["Gateway:Workspaces:test:Grants:4:Principals:0"] = "user:dave",
+                ["Gateway:Workspaces:test:Grants:4:Deployments:Names:0"] = $"{data.OpsFlowName}/view-only",
 
                 ["Gateway:Workspaces:misconfigured:ApiUrl"] = prefectUrl,
                 ["Gateway:Workspaces:misconfigured:AuthString"] = "admin:wrong-password",
@@ -66,6 +77,10 @@ public sealed class GatewayFactory(PrefectServerFixture prefect) : WebApplicatio
                 ["Gateway:ApiKeys:3:UserId"] = "alice",
                 ["Gateway:ApiKeys:3:Hash"] = ApiKeyFormat.Hash(ExpiredKey),
                 ["Gateway:ApiKeys:3:ExpiresAt"] = "2020-01-01T00:00:00Z",
+
+                ["Gateway:ApiKeys:4:Id"] = "dave-key",
+                ["Gateway:ApiKeys:4:UserId"] = "dave",
+                ["Gateway:ApiKeys:4:Hash"] = ApiKeyFormat.Hash(DaveKey),
             });
         });
     }

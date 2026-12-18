@@ -231,6 +231,37 @@ public sealed class GatewayProxyHandler(
                     }
                 });
 
+            case RouteHandling.RunDeployment:
+            {
+                var deploymentId = PathId(match);
+                if (!scope.ViewableDeployments.Contains(deploymentId))
+                    return await DenyAsync(context, rule);
+                if (!scope.RunnableDeployments.Contains(deploymentId))
+                    return await ForbidAsync(context, "You are not allowed to run this deployment.");
+
+                var body = await ReadBodyAsync(context);
+                ReplaceBody(context, PrefectActionRewriter.RewriteCreateFlowRun(body, user.Id));
+                return Forward(new PrefectRequestTransformer(workspace, path, logger, forwardQueryString: false));
+            }
+
+            case RouteHandling.CancelFlowRun:
+            {
+                var runId = PathId(match);
+                var cancellable = await flowRunOwnership.FilterByDeploymentsAsync(workspace, [runId], scope.CancellableDeployments, ct);
+                if (!cancellable.Contains(runId))
+                {
+                    // Visible mais pas annulable : 403 ; invisible : même 404 qu'un run inexistant.
+                    var visible = await flowRunOwnership.FilterByDeploymentsAsync(workspace, [runId], scope.ViewableDeployments, ct);
+                    return visible.Contains(runId)
+                        ? await ForbidAsync(context, "You are not allowed to cancel this flow run.")
+                        : await DenyAsync(context, rule);
+                }
+
+                var body = await ReadBodyAsync(context);
+                ReplaceBody(context, PrefectActionRewriter.RewriteCancelFlowRun(body, runId));
+                return Forward(new PrefectRequestTransformer(workspace, path, logger, forwardQueryString: false));
+            }
+
             default:
                 // Nouveau type de règle sans traitement : on refuse plutôt que de transférer.
                 logger.LogError("Route {Route} : traitement {Handling} non implémenté.", rule.Name, rule.Handling);
@@ -265,6 +296,12 @@ public sealed class GatewayProxyHandler(
     {
         await PrefectErrors.WriteAsync(context, StatusCodes.Status404NotFound, rule.NotFoundDetail);
         return new Prepared(null, AuditDecision.DeniedScope);
+    }
+
+    private static async Task<Prepared> ForbidAsync(HttpContext context, string detail)
+    {
+        await PrefectErrors.WriteAsync(context, StatusCodes.Status403Forbidden, detail);
+        return new Prepared(null, AuditDecision.DeniedAction);
     }
 
     private static Guid PathId(RouteMatchResult match) =>

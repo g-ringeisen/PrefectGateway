@@ -27,6 +27,7 @@ public static class PrefectRoutes
         new("deployments.paginate", "POST", "deployments/paginate", RouteHandling.ScopedList),
         new("deployments.read", "GET", "deployments/{id:uuid}", RouteHandling.PathDeployment, Deployment),
         new("deployments.read-by-name", "GET", "deployments/name/{flow}/{deployment}", RouteHandling.ResponseDeployment, Deployment),
+        new("deployments.create-flow-run", "POST", "deployments/{id:uuid}/create_flow_run", RouteHandling.RunDeployment, Deployment),
 
         // --- Flux ---
         new("flows.filter", "POST", "flows/filter", RouteHandling.ScopedList),
@@ -42,6 +43,7 @@ public static class PrefectRoutes
         new("flow_runs.read", "GET", "flow_runs/{id:uuid}", RouteHandling.ResponseFlowRun, FlowRun),
         new("flow_runs.graph", "GET", "flow_runs/{id:uuid}/graph-v2", RouteHandling.PathFlowRun, FlowRun),
         new("flow_runs.logs-download", "GET", "flow_runs/{id:uuid}/logs/download", RouteHandling.PathFlowRun, FlowRun),
+        new("flow_runs.cancel", "POST", "flow_runs/{id:uuid}/set_state", RouteHandling.CancelFlowRun, FlowRun),
 
         // --- Task runs ---
         new("task_runs.filter", "POST", "task_runs/filter", RouteHandling.ScopedList),

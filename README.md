@@ -55,7 +55,30 @@ Comment la portée est appliquée, selon la route (catalogue : `src/…Core/Rout
 - Corps JSON ambigu (clé dupliquée, mauvais type, imbrication excessive) : refusé (422).
 - Si les droits ne peuvent pas être résolus (Prefect injoignable) : refus (502), jamais d'accès par défaut.
 
-Lecture seule pour l'instant : aucune route d'écriture n'est exposée (lancement et annulation en phase 3).
+### Actions
+
+Deux actions seulement, chacune avec son droit :
+
+| Action | Route | Droit | Contrôles |
+|---|---|---|---|
+| Lancer un run | `POST deployments/{id}/create_flow_run` | `Run` sur le déploiement | voir ci-dessous |
+| Annuler un run | `POST flow_runs/{id}/set_state` | `Cancel` sur le déploiement du run | état `CANCELLING` uniquement, `force` interdit |
+
+Objet visible sans le droit d'action : 403 explicite. Objet invisible : le même 404 qu'un objet inexistant.
+
+Le corps du lancement passe par une liste blanche ([PrefectActionRewriter.cs](src/WurthFrance.PrefectGateway.Core/Filtering/PrefectActionRewriter.cs)) :
+
+- **Conservés :** `parameters` (validés par Prefect selon le schéma du déploiement), `name`, `tags`, `idempotency_key`,
+  état `SCHEDULED` avec `scheduled_time`, `enforce_parameter_schema: true`.
+- **Refusés s'ils sont renseignés (422) :** `job_variables` (surcharge de l'infrastructure du worker), `work_queue_name`,
+  `parent_task_run_id`, `context`, `empirical_policy`, `infrastructure_document_id`, tout autre état, tout champ inconnu.
+- **Ajouté par la gateway :** le tag `gw-user:{id}` qui trace l'auteur. Un client ne peut pas poser lui-même un tag `gw-user:`.
+
+Les états transmis à Prefect sont toujours reconstruits par la gateway, jamais relayés tels quels.
+`run_deployment()` et `prefect flow-run cancel` fonctionnent avec le client Python standard.
+Un run planifié qui n'a pas encore démarré passe directement à `CANCELLED`. Prefect répond alors `REJECT` : c'est son comportement normal.
+`run_deployment()` appelé depuis un flow (sous-flux) reste refusé : il relève de l'exécution locale.
+
 `artifacts/{key}/latest` renvoie 404 si la dernière version de la clé appartient à un run hors de portée.
 
 ## Configuration

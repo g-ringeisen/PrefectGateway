@@ -22,22 +22,13 @@ public sealed class FilterRejectedException(string detail) : Exception(detail)
 /// </summary>
 public static class PrefectFilterRewriter
 {
-    private static readonly JsonNodeOptions NodeOptions = new() { PropertyNameCaseInsensitive = false };
-    private static readonly JsonDocumentOptions DocumentOptions = new()
-    {
-        AllowTrailingCommas = false,
-        CommentHandling = JsonCommentHandling.Disallow,
-        MaxDepth = 32,
-        AllowDuplicateProperties = false,
-    };
-
     /// <summary>
     /// Routes de liste (deployments, flows, flow_runs, task_runs, artifacts) :
     /// <c>deployments.id.any_</c> = (any_ demandé ∩ autorisés) ou autorisés ; <c>deployments.operator</c> = and_.
     /// </summary>
     public static byte[] RestrictToDeployments(ReadOnlySpan<byte> body, IReadOnlySet<Guid> allowedDeployments)
     {
-        var root = ParseObject(body);
+        var root = JsonBodies.ParseObject(body);
 
         var deployments = GetOrCreateObject(root, "deployments");
         deployments["operator"] = "and_";
@@ -59,7 +50,7 @@ public static class PrefectFilterRewriter
     /// </summary>
     public static IReadOnlyList<Guid> ReadRequiredLogFlowRunIds(ReadOnlySpan<byte> body, int maxRuns)
     {
-        var root = ParseObject(body);
+        var root = JsonBodies.ParseObject(body);
         var logs = root["logs"] as JsonObject
             ?? throw new FilterRejectedException("logs/filter requires logs.flow_run_id.any_ (explicit list of flow run ids).");
         var flowRunId = logs["flow_run_id"] as JsonObject
@@ -79,7 +70,7 @@ public static class PrefectFilterRewriter
     /// </summary>
     public static byte[] RestrictLogsToFlowRuns(ReadOnlySpan<byte> body, IReadOnlyCollection<Guid> allowedFlowRuns)
     {
-        var root = ParseObject(body);
+        var root = JsonBodies.ParseObject(body);
         var logs = GetOrCreateObject(root, "logs");
         logs["operator"] = "and_";
 
@@ -93,7 +84,7 @@ public static class PrefectFilterRewriter
     /// <summary>Lit une propriété Guid d'un objet JSON de réponse (ex. "deployment_id"), null si absente ou nulle.</summary>
     public static Guid? ReadGuidProperty(ReadOnlySpan<byte> json, string propertyName)
     {
-        var root = ParseObject(json);
+        var root = JsonBodies.ParseObject(json);
         return root[propertyName] is JsonValue value
                && value.TryGetValue<string>(out var text)
                && Guid.TryParse(text, out var guid)
@@ -101,44 +92,12 @@ public static class PrefectFilterRewriter
             : null;
     }
 
-    private static JsonObject ParseObject(ReadOnlySpan<byte> body)
-    {
-        if (body.IsEmpty)
-            return new JsonObject(NodeOptions);
-
-        JsonNode? node;
-        try
-        {
-            // Clés dupliquées refusées : ambiguës, on ne devine pas laquelle Prefect retiendrait.
-            node = JsonNode.Parse(body, NodeOptions, DocumentOptions);
-            // JsonObject matérialise ses propriétés à la demande : on force la lecture
-            // pour que toute anomalie soit levée ici.
-            if (node is JsonObject materialized)
-                _ = materialized.Count;
-        }
-        catch (JsonException)
-        {
-            throw new FilterRejectedException("Request body must be valid JSON without duplicate keys.");
-        }
-        catch (ArgumentException)
-        {
-            throw new FilterRejectedException("Request body must be valid JSON without duplicate keys.");
-        }
-
-        return node switch
-        {
-            null => new JsonObject(NodeOptions),
-            JsonObject obj => obj,
-            _ => throw new FilterRejectedException("Request body must be a JSON object."),
-        };
-    }
-
     private static JsonObject GetOrCreateObject(JsonObject parent, string name)
     {
         switch (parent[name])
         {
             case null:
-                var created = new JsonObject(NodeOptions);
+                var created = new JsonObject(JsonBodies.NodeOptions);
                 parent[name] = created;
                 return created;
             case JsonObject existing:

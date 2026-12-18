@@ -13,6 +13,8 @@ namespace WurthFrance.PrefectGateway.IntegrationTests;
 ///   flux Hr  : déploiement Payroll (tag Hr)
 ///   runs     : RunDaily (FinanceDaily), RunInternal (Internal), RunPayroll (Payroll), RunAdhoc (Etl, sans déploiement)
 ///   + logs, task runs et artefacts sur RunDaily et RunInternal.
+///   flux Ops : déploiements OpsLaunch, OpsRunOnly, OpsViewOnly, OpsHidden + RunOpsHidden
+///              (réservés aux tests d'actions, droits de dave uniquement : ils ne changent pas la portée d'alice et bob).
 ///
 /// Droits configurés dans GatewayFactory : alice voit le tag Finance, bob voit "Hr/Payroll" par nom.
 /// </summary>
@@ -26,6 +28,7 @@ public sealed class PrefectTestData
     public string HrFlowName => $"gwt-hr-{Suffix}";
     public string ArtifactKeyDaily => $"gwt-report-daily-{Suffix}";
     public string ArtifactKeyInternal => $"gwt-report-internal-{Suffix}";
+    public string OpsFlowName => $"gwt-ops-{Suffix}";
 
     public Guid EtlFlow { get; private set; }
     public Guid HrFlow { get; private set; }
@@ -41,6 +44,12 @@ public sealed class PrefectTestData
     public Guid TaskRunInternal { get; private set; }
     public Guid ArtifactDaily { get; private set; }
     public Guid ArtifactInternal { get; private set; }
+    public Guid OpsFlow { get; private set; }
+    public Guid OpsLaunch { get; private set; }
+    public Guid OpsRunOnly { get; private set; }
+    public Guid OpsViewOnly { get; private set; }
+    public Guid OpsHidden { get; private set; }
+    public Guid RunOpsHidden { get; private set; }
 
     public async Task SeedAsync(Uri apiUrl, string authString)
     {
@@ -75,6 +84,15 @@ public sealed class PrefectTestData
 
         ArtifactDaily = await Create("artifacts/", new { key = ArtifactKeyDaily, type = "markdown", data = "# daily", flow_run_id = RunDaily });
         ArtifactInternal = await Create("artifacts/", new { key = ArtifactKeyInternal, type = "markdown", data = "# internal", flow_run_id = RunInternal });
+
+        // Schéma de paramètres : Prefect l'exige pour accepter des paramètres quand il en impose la validation.
+        var schema = new { type = "object", properties = new { day = new { type = "string" } } };
+        OpsFlow = await Create("flows/", new { name = OpsFlowName });
+        OpsLaunch = await Create("deployments/", new { name = "launch", flow_id = OpsFlow, parameter_openapi_schema = schema });
+        OpsRunOnly = await Create("deployments/", new { name = "run-only", flow_id = OpsFlow, parameter_openapi_schema = schema });
+        OpsViewOnly = await Create("deployments/", new { name = "view-only", flow_id = OpsFlow, parameter_openapi_schema = schema });
+        OpsHidden = await Create("deployments/", new { name = "hidden", flow_id = OpsFlow, parameter_openapi_schema = schema });
+        RunOpsHidden = await Create($"deployments/{OpsHidden}/create_flow_run", new { });
 
         var now = DateTimeOffset.UtcNow;
         using var logs = await client.PostAsJsonAsync("logs/", new object[]
