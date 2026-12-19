@@ -2,6 +2,9 @@
 @inject PrefectApi Api
 @inject BrowserSettings Browser
 @inject ToastService Toasts
+@inject UploadStorage Uploads
+@using WurthFrance.PrefectGateway.Infrastructure.Uploads
+@implements IDisposable
 
 @*
     Fenêtre modale Bootstrap affichée par Blazor (classe "show") : pas de JavaScript Bootstrap.
@@ -28,7 +31,7 @@
                 }
                 @foreach (var field in fields)
                 {
-                    <ParameterInput Field="field" @key="field.Name" />
+                    <ParameterInput Field="field" @key="field.Name" Workspace="@Workspace" DeploymentId="Deployment.Id" OnChanged="StateHasChanged" />
                 }
 
                 <fieldset class="border-top pt-3">
@@ -60,7 +63,8 @@
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" disabled="@pending" @onclick="OnClose">Annuler</button>
-                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" disabled="@pending">
+                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" disabled="@(pending || Uploading)"
+                        title="@(Uploading ? "Envoi de fichier en cours" : null)">
                     @if (pending)
                     {
                         <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
@@ -93,6 +97,9 @@
     private string? launchError;
     private bool pending;
     private ElementReference dialog;
+    private string? userId;
+
+    private bool Uploading => fields.Any(f => f.Uploading);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -100,14 +107,27 @@
             await dialog.FocusAsync();
     }
 
-    protected override void OnInitialized() =>
+    protected override async Task OnInitializedAsync()
+    {
         fields = ParameterSchema.CreateFields(Deployment.ParameterOpenapiSchema, Parameters ?? Deployment.Parameters, Browser.TimeZone);
+        userId = (await Api.GetUserAsync()).Id;
+    }
 
     private async Task SubmitAsync()
     {
         launchError = null;
         whenError = null;
+        if (Uploading)
+            return;
+        var lostUploads = ResolveUploads();
         var parameters = ParameterSchema.ToParameters(fields, Browser.TimeZone);
+        foreach (var field in lostUploads)
+        {
+            field.Upload = null;
+            field.Error = "Le fichier envoyé n'est plus disponible : choisissez-le à nouveau.";
+        }
+        if (lostUploads.Count > 0)
+            return;
 
         DateTimeOffset? scheduledTime = null;
         if (later)
@@ -128,6 +148,12 @@
         try
         {
             var run = await Api.CreateFlowRunAsync(Workspace, Deployment.Id, parameters, scheduledTime);
+            // Fichiers confiés au run : conservés (durée de conservation), plus supprimés à la fermeture.
+            foreach (var field in fields.Where(f => f.Upload is not null))
+            {
+                Uploads.Commit(field.Upload!.Id);
+                field.Upload = null;
+            }
             Toasts.ShowSuccess(later ? "Exécution planifiée" : "Exécution lancée", $"{Deployment.Name} : {run.Name}");
             await OnLaunched.InvokeAsync(run);
             await OnClose.InvokeAsync();
@@ -140,6 +166,26 @@
         {
             pending = false;
         }
+    }
+
+    /// <summary>
+    /// Renseigne le chemin ou l'URL, vu du flux, de chaque fichier envoyé. Renvoie les champs dont le fichier n'est
+    /// plus disponible (gateway redémarrée, attente trop longue) : il faut le choisir à nouveau.
+    /// </summary>
+    private List<ParameterField> ResolveUploads()
+    {
+        foreach (var field in fields.Where(f => f.Upload is not null))
+            field.UploadValue = Uploads.Resolve(field.Upload!.Id, userId ?? "", Workspace, Deployment.Id, field.Name, field.UploadTarget);
+        return fields.Where(f => f.Upload is not null && f.UploadValue is null).ToList();
+    }
+
+    /// <summary>Fenêtre fermée sans lancer : les fichiers envoyés ne serviront pas.</summary>
+    public void Dispose()
+    {
+        if (userId is null)
+            return;
+        foreach (var field in fields.Where(f => f.Upload is not null))
+            Uploads.Discard(field.Upload!.Id, userId);
     }
 
     private async Task OnKeyDown(KeyboardEventArgs e)

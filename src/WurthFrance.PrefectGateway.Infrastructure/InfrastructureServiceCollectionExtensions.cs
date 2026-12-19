@@ -11,6 +11,7 @@ using WurthFrance.PrefectGateway.Infrastructure.Access;
 using WurthFrance.PrefectGateway.Infrastructure.Auditing;
 using WurthFrance.PrefectGateway.Infrastructure.Prefect;
 using WurthFrance.PrefectGateway.Infrastructure.Configuration;
+using WurthFrance.PrefectGateway.Infrastructure.Uploads;
 
 namespace WurthFrance.PrefectGateway.Infrastructure;
 
@@ -54,6 +55,9 @@ public static class InfrastructureServiceCollectionExtensions
                 AutomaticDecompression = System.Net.DecompressionMethods.All,
             });
         services.AddSingleton<GuardedPrefectClient>();
+
+        // Fichiers envoyés depuis la fenêtre de lancement (dossier partagé avec les workers).
+        services.AddSingleton<UploadStorage>();
 
         return services;
     }

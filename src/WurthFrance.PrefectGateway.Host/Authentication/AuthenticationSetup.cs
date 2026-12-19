@@ -136,7 +136,8 @@ public static class AuthenticationSetup
     }
 
     private static bool IsApiCall(HttpRequest request) =>
-        request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/gateway/api");
+        request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/gateway/api")
+        || request.Path.StartsWithSegments("/gateway/uploads");
 
     private static Task DefaultRedirect(RedirectContext<CookieAuthenticationOptions> ctx)
     {

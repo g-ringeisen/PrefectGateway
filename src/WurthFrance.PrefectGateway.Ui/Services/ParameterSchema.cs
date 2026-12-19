@@ -2,10 +2,11 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using WurthFrance.PrefectGateway.Infrastructure.Uploads;
 
 namespace WurthFrance.PrefectGateway.Ui.Services;
 
-public enum FieldKind { String, Date, DateTime, Integer, Number, Boolean, Enum, StringList, Json }
+public enum FieldKind { String, Date, DateTime, Integer, Number, Boolean, Enum, StringList, Json, Upload }
 
 /// <summary>Un champ du formulaire de lancement, avec sa saisie en cours.</summary>
 public sealed class ParameterField
@@ -30,11 +31,41 @@ public sealed class ParameterField
 
     public bool Checked { get; set; }
 
+    /// <summary>Fichier à envoyer : chemin (Path) ou URL (AnyUrl) transmis au flux.</summary>
+    public UploadTarget UploadTarget { get; init; }
+
+    /// <summary>Extensions acceptées, en minuscules avec le point (".csv") ; vide = toutes.</summary>
+    public IReadOnlyList<string> Accept { get; init; } = [];
+
+    /// <summary>Taille maximale demandée par le flux, en Mo (la configuration du workspace peut imposer moins).</summary>
+    public int? MaxSizeMb { get; init; }
+
+    /// <summary>Fichier envoyé pour ce champ, en attente du lancement ; null = la valeur de <see cref="Text"/> s'applique.</summary>
+    public UploadedFileInfo? Upload { get; set; }
+
+    /// <summary>Envoi en cours : le lancement attend la fin.</summary>
+    public bool Uploading { get; set; }
+
+    /// <summary>
+    /// Chemin ou URL du fichier <see cref="Upload"/> vu du flux, renseigné au moment du lancement ;
+    /// envoyé à la place de <see cref="Text"/> (valeur précédente, conservée si le lancement échoue).
+    /// </summary>
+    public string? UploadValue { get; set; }
+
     public string? Error { get; set; }
+
+    /// <summary>
+    /// Le fichier est-il d'un type accepté ? Comparaison sur l'extension, sans tenir compte de la casse.
+    /// </summary>
+    public bool Accepts(string fileName) =>
+        Accept.Count == 0 || Accept.Contains(Path.GetExtension(fileName).ToLowerInvariant());
 
     public static string OptionText(JsonNode option) =>
         option is JsonValue value && value.TryGetValue<string>(out var text) ? text : option.ToJsonString();
 }
+
+/// <summary>Fichier envoyé, en attente du lancement.</summary>
+public sealed record UploadedFileInfo(Guid Id, string FileName, long Size);
 
 /// <summary>
 /// Traduction du schéma des paramètres d'un déploiement Prefect (parameter_openapi_schema, JSON Schema
@@ -44,6 +75,10 @@ public sealed class ParameterField
 /// Cas gérés en champ dédié : chaîne, date, date-heure, entier, nombre, booléen, énumération (directe ou
 /// par $ref), liste de chaînes ; facultatif = anyOf [T, null]. Tout le reste (objets, modèles pydantic,
 /// dictionnaires, unions) passe par un champ JSON. Prefect revalide les paramètres côté serveur.
+///
+/// Envoi de fichier : chaîne portant l'extension "x-upload" (Field(json_schema_extra={"x-upload": {...}}) côté
+/// Python). Le flux reçoit une URL si le format est "uri" (AnyUrl), sinon un chemin (Path, str). Options :
+/// "accept" (extensions) et "maxSizeMb".
 /// </summary>
 public static partial class ParameterSchema
 {
@@ -80,8 +115,14 @@ public static partial class ParameterSchema
             }
 
             var (kind, options) = KindOf(property);
+            var upload = kind == FieldKind.Upload ? property["x-upload"] as JsonObject : null;
             var field = new ParameterField
             {
+                UploadTarget = property["format"]?.ToString() == "uri" ? UploadTarget.Url : UploadTarget.Path,
+                Accept = AcceptedExtensions(upload?["accept"]),
+                MaxSizeMb = upload?["maxSizeMb"] is JsonValue max && max.TryGetValue<double>(out var mb) && mb > 0
+                    ? (int)Math.Ceiling(mb)
+                    : null,
                 Name = name,
                 Title = property["title"]?.ToString() is { Length: > 0 } title ? title : name,
                 Description = property["description"]?.ToString(),
@@ -121,11 +162,11 @@ public static partial class ParameterSchema
                 continue;
             }
 
-            var text = field.Text.Trim();
+            var text = (field.Kind == FieldKind.Upload && field.Upload is not null ? field.UploadValue ?? "" : field.Text).Trim();
             if (text.Length == 0)
             {
                 if (field.Required)
-                    field.Error = "Ce paramètre est obligatoire.";
+                    field.Error = field.Kind == FieldKind.Upload ? "Choisissez un fichier." : "Ce paramètre est obligatoire.";
                 else if (field.Nullable)
                     parameters[field.Name] = null;
                 valid &= field.Error is null;
@@ -225,6 +266,9 @@ public static partial class ParameterSchema
             return (FieldKind.Enum, values.Select(v => v!.DeepClone()).ToList());
         }
 
+        if (schema["type"]?.ToString() == "string" && (schema["x-upload"] is JsonObject || schema["x-upload"]?.GetValueKind() == JsonValueKind.True))
+            return (FieldKind.Upload, []);
+
         var kind = schema["type"]?.ToString() switch
         {
             "string" => schema["format"]?.ToString() switch
@@ -242,6 +286,16 @@ public static partial class ParameterSchema
         };
         return (kind, []);
     }
+
+    /// <summary>"accept": [".csv", "XLSX"] → [".csv", ".xlsx"].</summary>
+    private static List<string> AcceptedExtensions(JsonNode? accept) =>
+        accept is JsonArray items
+            ? items.Select(i => i?.ToString().Trim().ToLowerInvariant())
+                .Where(e => !string.IsNullOrEmpty(e))
+                .Select(e => e!.StartsWith('.') ? e : "." + e)
+                .Distinct()
+                .ToList()
+            : [];
 
     /// <summary>Valeur par défaut d'un paramètre : celle du déploiement, sinon celle du schéma.</summary>
     private static JsonNode? DefaultValue(string name, JsonObject property, JsonObject? deploymentParameters)

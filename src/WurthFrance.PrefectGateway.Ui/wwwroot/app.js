@@ -1,5 +1,5 @@
 // Seul JavaScript de l'interface (hors reconnect.js) : préférences stockées dans le navigateur (thème, menu réduit), fuseau
-// horaire, et deux aides du log d'un run (défilement en bas, téléchargement). Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
+// horaire, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
 // Appelé depuis C# par Services/BrowserSettings.cs.
 (() => {
   const THEME_KEY = "pg-theme";
@@ -32,6 +32,9 @@
   applyTheme();
   darkQuery.addEventListener("change", applyTheme);
 
+  // Envois de fichiers en cours, par clé (Components/FileUpload.razor), pour pouvoir les interrompre.
+  const uploads = new Map();
+
   window.pg = {
     read: () => ({
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -52,5 +55,48 @@
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
+
+    // ----- Envoi d'un fichier de paramètre -----
+    fileInfo: (input) => {
+      const file = input?.files?.[0];
+      return file ? { name: file.name, size: file.size } : null;
+    },
+    clearFile: (input) => {
+      if (input) input.value = "";
+    },
+    // POST du contenu brut vers le point d'entrée d'envoi de la gateway (pas par la connexion Blazor : pas de limite
+    // de taille de message). Progression signalée à .NET au plus toutes les 200 ms. Résultat : { status, body } ;
+    // status 0 = réseau coupé, -1 = interrompu par abortUpload.
+    upload: (input, url, key, progress) =>
+      new Promise((resolve) => {
+        const file = input?.files?.[0];
+        if (!file) {
+          resolve({ status: -1, body: null });
+          return;
+        }
+        const xhr = new XMLHttpRequest();
+        uploads.set(key, xhr);
+        let last = 0;
+        xhr.upload.onprogress = (e) => {
+          const now = Date.now();
+          if (e.lengthComputable && now - last > 200) {
+            last = now;
+            progress.invokeMethodAsync("OnUploadProgress", e.loaded, e.total).catch(() => {});
+          }
+        };
+        const done = (status, body) => {
+          uploads.delete(key);
+          resolve({ status, body });
+        };
+        xhr.onload = () => done(xhr.status, xhr.responseText);
+        xhr.onerror = () => done(0, null);
+        xhr.onabort = () => done(-1, null);
+        xhr.open("POST", url);
+        xhr.setRequestHeader("X-PrefectGateway-Request", "1");
+        xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.send(file);
+      }),
+    abortUpload: (key) => uploads.get(key)?.abort(),
   };
 })();

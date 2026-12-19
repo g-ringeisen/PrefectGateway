@@ -180,6 +180,27 @@ même message, mêmes objets. Un écart fait échouer le test.
    affichés. L'interface est une vue simplifiée pour l'exploitation des flux : elle n'a pas vocation à
    suivre toutes les évolutions de Prefect. Un champ ajouté par Prefect est ignoré sans erreur.
 
+## Envoi de fichiers (paramètres `x-upload`)
+
+Un paramètre de flux marqué `x-upload` (voir le README) devient un champ fichier dans la fenêtre de lancement.
+Le fichier ne passe pas par la connexion temps réel de Blazor, limitée en taille de message : il est envoyé
+en HTTP par le navigateur dès qu'il est choisi, avec sa progression.
+
+1. `Components/FileUpload.razor` (via `wwwroot/app.js`) envoie le contenu brut à
+   `POST /gateway/uploads/{workspace}/{deploymentId}/{paramètre}` (`Host/Uploads/UploadEndpoints.cs`).
+2. Le point d'entrée vérifie que l'utilisateur peut **lancer** ce déploiement (`IAccessPolicy`), puis lit le
+   déploiement au nom de l'utilisateur (`GuardedPrefectClient`) pour vérifier que ce paramètre attend bien un
+   fichier, et de quel type. Il ne sert donc pas de dépôt libre. Il est audité comme les autres routes.
+3. `UploadStorage` (Infrastructure) écrit le fichier sous `StorageRoot` et le garde **en attente**, en mémoire.
+4. Au lancement, la fenêtre demande à `UploadStorage` le chemin vu du worker (`FlowRoot`) ou l'URL
+   (`BaseUrl`) et l'envoie comme valeur du paramètre. `create_flow_run` passe par la garde comme d'habitude.
+5. Fenêtre fermée sans lancer, ou fichier remplacé : le fichier est supprimé. Un fichier en attente depuis
+   plus de 24 h (onglet fermé) et les dossiers plus vieux que `RetentionDays` sont supprimés toutes les heures
+   (`UploadCleanupService`).
+
+Les fichiers en attente sont suivis en mémoire, comme les circuits Blazor : après un redémarrage, un fichier
+envoyé mais pas encore lancé doit être renvoyé.
+
 ## Exploitation
 
 Hypothèses retenues : **application interne, 50 utilisateurs simultanés au maximum, une seule instance.**
@@ -205,4 +226,5 @@ Hypothèses retenues : **application interne, 50 utilisateurs simultanés au max
 | Interface en Blazor Server | React (pile de l'interface ui-v2 de Prefect) | Équipe de maintenance 100 % .NET : une seule technologie à maîtriser. |
 | La garde comme modèle commun | Un modèle typé des données Prefect, partagé par l'API et l'interface | Le client Python attend l'API Prefect telle quelle : le proxy doit rester fidèle. |
 | Interface appelant la garde en mémoire | Interface appelant le proxy en HTTP (boucle locale) | Évite un aller-retour HTTP et une gestion de jeton vers soi-même. |
+| Envoi de fichier par un point d'entrée HTTP | `InputFile` de Blazor (fichier transmis par SignalR) | Les fichiers peuvent peser des centaines de Mo : écriture en flux, sans limite de message SignalR. |
 | YARP conservé pour le proxy | Contrôleurs ASP.NET écrits à la main | YARP transmet fidèlement en-têtes, flux et codes : c'est ce qu'attend le client Python. |

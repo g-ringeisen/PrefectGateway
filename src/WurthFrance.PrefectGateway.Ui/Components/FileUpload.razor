@@ -1,0 +1,233 @@
+@* Champ « fichier » d'un paramètre de lancement (x-upload) : le fichier part dès qu'il est choisi, par HTTP, avec sa progression. *@
+@using System.Text.Json
+@using WurthFrance.PrefectGateway.Infrastructure.Uploads
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject UploadStorage Storage
+@inject PrefectApi Api
+
+@*
+    Pas de conteneur : le champ et ses messages sont frères du .invalid-feedback rendu par ParameterInput,
+    que Bootstrap affiche après un champ .is-invalid.
+*@
+<input @ref="input" id="@Id" type="file" class="form-control @(Field.Error is not null ? "is-invalid" : null)"
+       accept="@(Field.Accept.Count > 0 ? string.Join(",", Field.Accept) : null)"
+       disabled="@(Field.ReadOnly || Field.Uploading || Unavailable is not null)"
+       aria-describedby="@($"{Id}-help")" @onchange="OnFileChosenAsync" />
+
+@if (Field.Uploading)
+{
+    <div class="d-flex align-items-center gap-2 mt-2">
+        <div class="progress flex-grow-1" role="progressbar" aria-label="Envoi du fichier"
+             aria-valuenow="@Percent" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" style="width: @(Percent)%"></div>
+        </div>
+        <span class="small text-body-secondary text-nowrap">@Percent % · @FormatSize(loaded) / @FormatSize(total)</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="AbortAsync">Interrompre</button>
+    </div>
+}
+else if (Field.Upload is { } upload)
+{
+    <div class="d-flex align-items-center gap-2 mt-2 small">
+        <Icon Name="check" Class="text-success" />
+        <span><span class="fw-semibold">@upload.FileName</span> <span class="text-body-secondary">(@FormatSize(upload.Size)) envoyé</span></span>
+        <button type="button" class="btn btn-sm btn-link p-0 ms-auto" @onclick="RemoveAsync">Retirer</button>
+    </div>
+}
+else if (Field.Text.Length > 0)
+{
+    <div class="d-flex align-items-center gap-2 mt-2 small">
+        <span class="text-body-secondary text-nowrap">Fichier actuel :</span>
+        <code class="text-truncate" title="@Field.Text">@Field.Text</code>
+        @if (!Field.Required && !Field.ReadOnly)
+        {
+            <button type="button" class="btn btn-sm btn-link p-0 ms-auto" @onclick="ClearCurrent">Retirer</button>
+        }
+    </div>
+}
+
+<div id="@($"{Id}-help")" class="form-text">
+    @if (Unavailable is not null)
+    {
+        <span class="text-danger">@Unavailable</span>
+    }
+    else
+    {
+        @(Field.Accept.Count > 0 ? $"Formats acceptés : {string.Join(", ", Field.Accept)} · " : "")@($"{MaxBytes / (1024 * 1024)} Mo maximum")
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ParameterField Field { get; set; } = default!;
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+    [Parameter, EditorRequired] public Guid DeploymentId { get; set; }
+
+    /// <summary>L'état du champ a changé (envoi commencé ou fini) : la fenêtre réactive son bouton Lancer.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private ElementReference input;
+    private readonly string key = Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<FileUpload>? self;
+    private CancellationTokenSource? uploadCancellation;
+    private long loaded;
+    private long total;
+
+    private UploadSettings? Settings => Storage.GetSettings(Workspace);
+
+    /// <summary>Taille maximale : celle du workspace, ou moins si le flux le demande (x-upload.maxSizeMb).</summary>
+    private long MaxBytes => Math.Min(Settings?.MaxBytes ?? 0,
+        Field.MaxSizeMb is { } mb ? mb * 1024L * 1024 : long.MaxValue);
+
+    private int Percent => total > 0 ? (int)(loaded * 100 / total) : 0;
+
+    /// <summary>Raison pour laquelle aucun fichier ne peut être envoyé ici, sinon null.</summary>
+    private string? Unavailable => Settings switch
+    {
+        null => "L'envoi de fichiers n'est pas configuré pour ce workspace.",
+        { } s when !s.Supports(Field.UploadTarget) => Field.UploadTarget == UploadTarget.Url
+            ? "Ce workspace ne publie pas les fichiers par URL."
+            : "Ce workspace ne partage pas les fichiers par chemin.",
+        _ => null,
+    };
+
+    private async Task OnFileChosenAsync()
+    {
+        Field.Error = null;
+        var file = await JS.InvokeAsync<ChosenFile?>("pg.fileInfo", input);
+        if (file is null)
+            return;
+        if (!Field.Accepts(file.Name))
+        {
+            await RejectAsync($"Type de fichier refusé (attendu : {string.Join(", ", Field.Accept)}).");
+            return;
+        }
+        if (file.Size > MaxBytes)
+        {
+            await RejectAsync($"Le fichier dépasse la taille maximale ({MaxBytes / (1024 * 1024)} Mo).");
+            return;
+        }
+
+        await DiscardAsync(); // fichier choisi précédemment
+        Field.Uploading = true;
+        loaded = 0;
+        total = file.Size;
+        await OnChanged.InvokeAsync();
+
+        self ??= DotNetObjectReference.Create(this);
+        uploadCancellation = new CancellationTokenSource(TimeSpan.FromHours(6));
+        var url = Navigation.ToAbsoluteUri(
+            $"gateway/uploads/{Uri.EscapeDataString(Workspace)}/{DeploymentId}/{Uri.EscapeDataString(Field.Name)}").ToString();
+        UploadResult result;
+        try
+        {
+            // Jeton d'annulation : sans lui, Blazor abandonne l'appel JavaScript après une minute.
+            result = await JS.InvokeAsync<UploadResult>("pg.upload", uploadCancellation.Token, input, url, key, self);
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or JSDisconnectedException)
+        {
+            return; // fenêtre fermée pendant l'envoi
+        }
+        finally
+        {
+            Field.Uploading = false;
+        }
+
+        switch (result.Status)
+        {
+            case 201 when JsonSerializer.Deserialize<UploadedBody>(result.Body ?? "", JsonOptions) is { } body:
+                Field.Upload = new UploadedFileInfo(body.Id, body.FileName, body.Size);
+                break;
+            case -1:
+                await JS.InvokeVoidAsync("pg.clearFile", input);
+                break;
+            case 0:
+                await RejectAsync("Envoi interrompu : la connexion au serveur a été perdue.");
+                break;
+            default:
+                await RejectAsync(ErrorDetail(result.Body) ?? $"Envoi refusé (HTTP {result.Status}).");
+                break;
+        }
+        await OnChanged.InvokeAsync();
+    }
+
+    [JSInvokable]
+    public void OnUploadProgress(long sent, long size)
+    {
+        loaded = sent;
+        total = size;
+        StateHasChanged();
+    }
+
+    private async Task AbortAsync() => await JS.InvokeVoidAsync("pg.abortUpload", key);
+
+    private async Task RemoveAsync()
+    {
+        await DiscardAsync();
+        await JS.InvokeVoidAsync("pg.clearFile", input);
+        await OnChanged.InvokeAsync();
+    }
+
+    private void ClearCurrent() => Field.Text = "";
+
+    private async Task RejectAsync(string error)
+    {
+        Field.Error = error;
+        await JS.InvokeVoidAsync("pg.clearFile", input);
+        await OnChanged.InvokeAsync();
+    }
+
+    /// <summary>Supprime le fichier envoyé pour ce champ, s'il n'a pas été transmis à un run.</summary>
+    private async Task DiscardAsync()
+    {
+        if (Field.Upload is not { } upload)
+            return;
+        Field.Upload = null;
+        Storage.Discard(upload.Id, (await Api.GetUserAsync()).Id);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Field.Uploading)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("pg.abortUpload", key);
+            }
+            catch (JSDisconnectedException)
+            {
+                // onglet fermé : le navigateur a déjà interrompu l'envoi
+            }
+        }
+        uploadCancellation?.Cancel();
+        uploadCancellation?.Dispose();
+        self?.Dispose();
+    }
+
+    public static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} o",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} Ko",
+        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024):0.#} Mo",
+        _ => $"{bytes / (1024.0 * 1024 * 1024):0.##} Go",
+    };
+
+    private static string? ErrorDetail(string? body)
+    {
+        try
+        {
+            return body is null ? null : JsonNode.Parse(body)?["detail"]?.GetValue<string>();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private sealed record ChosenFile(string Name, long Size);
+    private sealed record UploadResult(int Status, string? Body);
+    private sealed record UploadedBody(Guid Id, string FileName, long Size);
+}

@@ -47,6 +47,10 @@ else
                           @bind="Field.Text" readonly="@Field.ReadOnly"></textarea>
                 break;
 
+            case FieldKind.Upload:
+                <FileUpload Field="Field" Id="@id" Workspace="@Workspace" DeploymentId="DeploymentId" OnChanged="OnChanged" />
+                break;
+
             case FieldKind.Json:
                 <textarea id="@id" class="form-control font-monospace @InvalidClass" rows="4" spellcheck="false" placeholder="Valeur JSON"
                           @bind="Field.Text" readonly="@Field.ReadOnly"></textarea>
@@ -72,6 +76,13 @@ else
 
 @code {
     [Parameter, EditorRequired] public ParameterField Field { get; set; } = default!;
+
+    /// <summary>Workspace et déploiement lancés : destination des fichiers envoyés (champ fichier).</summary>
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+    [Parameter, EditorRequired] public Guid DeploymentId { get; set; }
+
+    /// <summary>Un envoi de fichier a commencé ou s'est terminé.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
 
     private readonly string id = $"param-{Guid.NewGuid():N}";
 

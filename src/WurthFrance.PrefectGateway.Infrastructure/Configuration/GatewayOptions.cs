@@ -41,6 +41,35 @@ public sealed class WorkspaceOptions
     /// Droits sur les déploiements du workspace. Aucun droit = workspace invisible pour tous.
     /// </summary>
     public List<GrantOptions> Grants { get; set; } = [];
+
+    /// <summary>Dépôt des fichiers envoyés depuis la fenêtre de lancement. Absent = envoi de fichiers indisponible.</summary>
+    public UploadOptions? Uploads { get; set; }
+}
+
+/// <summary>
+/// Dossier partagé entre la gateway et les workers du workspace, vu depuis chacun avec sa propre racine.
+/// Un fichier déposé sous <see cref="StorageRoot"/> en "2026-12-19/{guid}/data.csv" est transmis au flux
+/// en "{FlowRoot}/2026-12-19/{guid}/data.csv" (paramètre Path) ou "{BaseUrl}/2026-12-19/{guid}/data.csv" (paramètre URL).
+/// </summary>
+public sealed class UploadOptions
+{
+    /// <summary>Où la gateway écrit, chemin absolu vu depuis le serveur de la gateway (ex. "\\srv\prefect-uploads\prod").</summary>
+    public string StorageRoot { get; set; } = "";
+
+    /// <summary>Le même dossier vu depuis le worker (ex. "/mnt/prefect-uploads/prod"). Requis pour les paramètres Path.</summary>
+    public string? FlowRoot { get; set; }
+
+    /// <summary>Le même dossier publié en HTTP (ex. "https://fichiers.wurth.local/prod/"). Requis pour les paramètres URL.</summary>
+    public string? BaseUrl { get; set; }
+
+    /// <summary>Taille maximale d'un fichier, en Mo. Un flux peut demander moins (x-upload.maxSizeMb), jamais plus.</summary>
+    public int MaxSizeMb { get; set; } = 500;
+
+    /// <summary>
+    /// Durée de conservation des fichiers, en jours, après quoi la gateway les supprime. Doit couvrir le délai
+    /// des lancements planifiés « plus tard » et des relances.
+    /// </summary>
+    public int RetentionDays { get; set; } = 30;
 }
 
 /// <summary>

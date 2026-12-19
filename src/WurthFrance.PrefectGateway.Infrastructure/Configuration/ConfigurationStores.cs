@@ -72,6 +72,8 @@ public sealed class GatewayOptionsValidator : IValidateOptions<GatewayOptions>
                 errors.Add($"Workspace '{id}' : ApiUrl doit être une URL http(s) absolue.");
             if (ws.AuthString is { } auth && !auth.Contains(':'))
                 errors.Add($"Workspace '{id}' : AuthString doit être au format 'user:password'.");
+            if (ws.Uploads is { } uploads)
+                ValidateUploads($"Workspace '{id}', Uploads", uploads, errors);
 
             for (var i = 0; i < ws.Grants.Count; i++)
             {
@@ -114,5 +116,20 @@ public sealed class GatewayOptionsValidator : IValidateOptions<GatewayOptions>
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    private static void ValidateUploads(string where, UploadOptions uploads, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(uploads.StorageRoot) || !Path.IsPathFullyQualified(uploads.StorageRoot))
+            errors.Add($"{where} : StorageRoot doit être un chemin absolu.");
+        if (string.IsNullOrWhiteSpace(uploads.FlowRoot) && string.IsNullOrWhiteSpace(uploads.BaseUrl))
+            errors.Add($"{where} : renseigner FlowRoot (paramètres Path), BaseUrl (paramètres URL) ou les deux.");
+        if (!string.IsNullOrWhiteSpace(uploads.BaseUrl)
+            && (!Uri.TryCreate(uploads.BaseUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")))
+            errors.Add($"{where} : BaseUrl doit être une URL http(s) absolue.");
+        if (uploads.MaxSizeMb <= 0)
+            errors.Add($"{where} : MaxSizeMb doit être positif.");
+        if (uploads.RetentionDays <= 0)
+            errors.Add($"{where} : RetentionDays doit être positif.");
     }
 }

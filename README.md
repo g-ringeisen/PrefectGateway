@@ -128,7 +128,14 @@ Un run planifié qui n'a pas encore démarré passe directement à `CANCELLED`. 
           "Principals": [ "user:alice" ],
           "Deployments": { "Names": [ "etl/daily" ], "Ids": [ ] }  // ou "All": true
         }
-      ]
+      ],
+      "Uploads": {                                 // facultatif : envoi de fichiers au lancement
+        "StorageRoot": "\\\\srv-files\\prefect-uploads\\prod",  // où la gateway écrit
+        "FlowRoot": "/mnt/prefect-uploads/prod",   // le même dossier vu du worker (paramètres Path)
+        "BaseUrl": "https://fichiers.wurth.local/prod/",  // le même dossier en HTTP (paramètres URL)
+        "MaxSizeMb": 500,
+        "RetentionDays": 30
+      }
     }
   },
   "ApiKeys": [ /* générées par la commande ci-dessous */ ],
@@ -151,7 +158,30 @@ dotnet run --project src/WurthFrance.PrefectGateway.Host -- generate-api-key --u
 ```
 
 Endpoints propres à la gateway : `GET /healthz` (anonyme), `GET /gateway/me`,
+`POST /gateway/uploads/{workspace}/{deploymentId}/{paramètre}` (envoi de fichier, voir ci-dessous),
 `GET /gateway/login` et `POST /gateway/logout` (si OIDC est configuré).
+
+### Paramètres « fichier »
+
+Un paramètre de flux marqué `x-upload` devient, dans la fenêtre de lancement, un champ d'envoi de fichier.
+Le fichier est déposé sous `StorageRoot` dans `{aaaa-mm-jj}/{guid}/{nom}`, puis le flux reçoit le même
+emplacement vu de son côté : sous `FlowRoot` si le paramètre est un `Path`, sous `BaseUrl` s'il est une URL.
+
+```python
+from pathlib import Path
+from typing import Annotated
+from pydantic import AnyUrl, Field
+
+@flow
+def importer(
+    fichier: Annotated[Path, Field(json_schema_extra={"x-upload": {"accept": [".csv", ".xlsx"], "maxSizeMb": 50}})],
+    annexe: Annotated[AnyUrl | None, Field(json_schema_extra={"x-upload": {}})] = None,
+): ...
+```
+
+Options de `x-upload` : `accept` (extensions acceptées) et `maxSizeMb` (ne peut pas dépasser `Uploads:MaxSizeMb`).
+Un simple `Path` sans marqueur reste un champ texte. Le client Python n'envoie pas de fichier : il peut passer
+un chemin directement, le flux doit donc vérifier que le chemin reçu est sous sa racine.
 
 ## Exploitation
 
@@ -165,6 +195,11 @@ L'interface est en Blazor Server : chaque onglet ouvert garde une connexion (Web
   connexion et les sessions de l'interface. Sans lui, un redémarrage peut déconnecter tout le monde.
   Restreindre ce dossier au compte de service de la gateway (les clés y sont en clair).
 - **Redémarrage** : les onglets ouverts affichent « Connexion au serveur perdue » puis se rechargent seuls.
+- **Envoi de fichiers** (`Uploads`) : le compte de service de la gateway doit pouvoir écrire et supprimer
+  dans `StorageRoot`, les workers lire sous `FlowRoot` (ou le serveur web servir `BaseUrl`). La taille d'un
+  envoi est limitée par `MaxSizeMb` ; derrière IIS, relever aussi `maxAllowedContentLength` (web.config,
+  30 Mo par défaut). Les fichiers sont supprimés après `RetentionDays` jours : prévoir une durée qui couvre
+  les lancements planifiés et les relances.
 - **Plusieurs instances** (non prévu) : sessions persistantes sur le répartiteur de charge et dossier
   de clés partagé.
 

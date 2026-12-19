@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using WurthFrance.PrefectGateway.Infrastructure.Uploads;
 using WurthFrance.PrefectGateway.Ui.Services;
 
 namespace WurthFrance.PrefectGateway.UnitTests.Ui;
@@ -184,5 +185,74 @@ public class ParameterSchemaTests
 
         // 1er juillet : Paris est en UTC+2.
         Assert.Equal("2026-07-01T08:00", Field(fields, "when").Text);
+    }
+
+    /// <summary>
+    /// Schéma produit par Prefect 3.9 pour :
+    /// def importer(fichier: Annotated[Path, Field(json_schema_extra={"x-upload": {"accept": [".csv", "XLSX"], "maxSizeMb": 50}})],
+    ///              annexe: Annotated[AnyUrl | None, Field(json_schema_extra={"x-upload": {}})] = None,
+    ///              chemin: Path = Path("/tmp"))
+    /// </summary>
+    private static readonly JsonObject UploadSchema = JsonNode.Parse("""
+        {
+          "title": "Parameters", "type": "object",
+          "properties": {
+            "fichier": { "format": "path", "position": 0, "title": "fichier", "type": "string",
+                         "x-upload": { "accept": [".csv", "XLSX"], "maxSizeMb": 50 } },
+            "annexe": { "anyOf": [{ "format": "uri", "minLength": 1, "type": "string", "x-upload": {} }, { "type": "null" }],
+                        "default": null, "position": 1, "title": "annexe" },
+            "chemin": { "default": "/tmp", "format": "path", "position": 2, "title": "chemin", "type": "string" }
+          },
+          "required": ["fichier"],
+          "definitions": {}
+        }
+        """)!.AsObject();
+
+    [Fact]
+    public void Parameters_marked_x_upload_become_file_fields()
+    {
+        var fields = ParameterSchema.CreateFields(UploadSchema, null, Paris);
+
+        var fichier = Field(fields, "fichier");
+        Assert.Equal(FieldKind.Upload, fichier.Kind);
+        Assert.Equal(UploadTarget.Path, fichier.UploadTarget);
+        Assert.Equal([".csv", ".xlsx"], fichier.Accept);
+        Assert.Equal(50, fichier.MaxSizeMb);
+        Assert.True(fichier.Accepts("Export.XLSX"));
+        Assert.False(fichier.Accepts("export.exe"));
+
+        var annexe = Field(fields, "annexe");
+        Assert.Equal(FieldKind.Upload, annexe.Kind);
+        Assert.Equal(UploadTarget.Url, annexe.UploadTarget);
+        Assert.True(annexe.Nullable);
+        Assert.True(annexe.Accepts("anything.bin"));
+
+        // Un Path sans marqueur reste un champ texte.
+        Assert.Equal(FieldKind.String, Field(fields, "chemin").Kind);
+    }
+
+    [Fact]
+    public void Uploaded_file_is_sent_as_its_resolved_value_and_previous_value_is_kept_otherwise()
+    {
+        var fields = ParameterSchema.CreateFields(UploadSchema, new JsonObject { ["fichier"] = "/mnt/old/data.csv" }, Paris);
+        Assert.Equal("/mnt/old/data.csv", Field(fields, "fichier").Text);
+        Assert.Equal("/mnt/old/data.csv", ParameterSchema.ToParameters(fields, Paris)!["fichier"]!.GetValue<string>());
+
+        var fichier = Field(fields, "fichier");
+        fichier.Upload = new UploadedFileInfo(Guid.NewGuid(), "data.csv", 10);
+        fichier.UploadValue = "/mnt/new/data.csv";
+        var parameters = ParameterSchema.ToParameters(fields, Paris)!;
+
+        Assert.Equal("/mnt/new/data.csv", parameters["fichier"]!.GetValue<string>());
+        Assert.Null(parameters["annexe"]);
+    }
+
+    [Fact]
+    public void Required_file_field_without_file_is_an_error()
+    {
+        var fields = ParameterSchema.CreateFields(UploadSchema, null, Paris);
+
+        Assert.Null(ParameterSchema.ToParameters(fields, Paris));
+        Assert.Equal("Choisissez un fichier.", Field(fields, "fichier").Error);
     }
 }

@@ -8,6 +8,7 @@ using WurthFrance.PrefectGateway.Core.Workspaces;
 using WurthFrance.PrefectGateway.Host;
 using WurthFrance.PrefectGateway.Host.Authentication;
 using WurthFrance.PrefectGateway.Host.Proxy;
+using WurthFrance.PrefectGateway.Host.Uploads;
 using WurthFrance.PrefectGateway.Infrastructure;
 using WurthFrance.PrefectGateway.Ui;
 
@@ -31,6 +32,7 @@ if (!string.IsNullOrWhiteSpace(keysPath))
 builder.Services.AddHttpForwarder();
 builder.Services.AddSingleton<PrefectHttpInvoker>();
 builder.Services.AddSingleton<GatewayProxyHandler>();
+builder.Services.AddHostedService<UploadCleanupService>();
 
 // Interface web (Blazor Server) : appelle Prefect en mémoire, à travers la même garde que le proxy.
 var oidcOptions = builder.Configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
@@ -69,6 +71,9 @@ gateway.MapGet("/me", async (HttpContext context, IWorkspaceStore workspaces, IA
     }
     return Results.Ok(new { id = user.Id, name = user.DisplayName, groups = user.Groups, workspaces = accessible });
 }).RequireAuthorization();
+
+// Fichiers des paramètres de lancement (voir Uploads/UploadEndpoints.cs).
+gateway.MapUploadEndpoints();
 
 var oidc = app.Services.GetRequiredService<OidcOptions>();
 if (oidc.IsEnabled)
