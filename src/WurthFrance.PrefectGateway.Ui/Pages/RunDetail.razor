@@ -110,29 +110,7 @@ else
                     <Icon Name="play" /> Relancer
                 </button>
             }
-            @if (confirming is { } action)
-            {
-                <div class="card card-body flex-grow-0">
-                    <p class="small mb-2">
-                        @(action == RunAction.Cancel
-                            ? "Annuler ce run ? Les traitements en cours seront interrompus."
-                            : "Réessayer ce run ? Il sera exécuté de nouveau, avec les mêmes paramètres.")
-                    </p>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary flex-fill" disabled="@acting"
-                                @onclick="() => confirming = null">Non</button>
-                        <button type="button" class="btn btn-sm btn-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
-                                disabled="@acting" @onclick="ConfirmAsync">
-                            @if (acting)
-                            {
-                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                            }
-                            @(action == RunAction.Cancel ? "Annuler le run" : "Réessayer")
-                        </button>
-                    </div>
-                </div>
-            }
-            else if (CanRetry || CanChangeState || CanCancelNow)
+            @if (CanRetry || CanChangeState || CanCancelNow)
             {
                 <div class="d-flex flex-wrap gap-2">
                     @if (CanRetry)
@@ -145,7 +123,7 @@ else
                     @if (CanChangeState)
                     {
                         <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
-                                title="Forcer l'état terminal de ce run (Terminé, Échec…)" @onclick="() => { changingState = true; actionError = null; }">
+                                title="Forcer l'état terminal de ce run (Terminé, Échec…)" @onclick="() => changingState = true">
                             <Icon Name="pencil" /> Changer l'état
                         </button>
                     }
@@ -157,10 +135,6 @@ else
                         </button>
                     }
                 </div>
-            }
-            @if (actionError is not null)
-            {
-                <div class="small text-danger">@actionError</div>
             }
 
             <section class="card card-body flex-grow-0">
@@ -265,6 +239,28 @@ else
             </section>
         </aside>
     </div>
+
+    @if (confirming is { } action)
+    {
+        <ConfirmDialog Title="@(action == RunAction.Cancel ? $"Annuler {run.Name}" : $"Réessayer {run.Name}")"
+                       ConfirmLabel="@(action == RunAction.Cancel ? "Annuler le run" : "Réessayer")"
+                       ConfirmIcon="@(action == RunAction.Cancel ? "ban" : "rotate-ccw")"
+                       CloseLabel="@(action == RunAction.Cancel ? "Ne pas annuler" : "Annuler")"
+                       Pending="acting" Error="@actionError" OnConfirm="ConfirmAsync" OnClose="() => confirming = null">
+            @if (action == RunAction.Cancel)
+            {
+                <p class="mb-0">Le run sera arrêté : les traitements en cours sont interrompus et ne reprendront pas.</p>
+            }
+            else
+            {
+                <p class="mb-2">Le même run sera exécuté de nouveau, avec les mêmes paramètres :</p>
+                <ul class="small text-body-secondary mb-0">
+                    <li>sa tentative précédente reste visible dans le log ;</li>
+                    <li>pour changer les paramètres, utilisez plutôt « Relancer », qui crée un nouveau run.</li>
+                </ul>
+            }
+        </ConfirmDialog>
+    }
 
     @if (changingState)
     {

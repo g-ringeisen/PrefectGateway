@@ -1,0 +1,73 @@
+@*
+    Fenêtre de confirmation d'une action (réessayer, annuler un run…) : même fenêtre modale que LaunchDialog
+    (Bootstrap affichée par Blazor, Échap ferme). L'action et son erreur restent gérées par la page appelante.
+*@
+
+<div class="modal-backdrop fade show"></div>
+<div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="confirm-title"
+     @ref="dialog" @onkeydown="OnKeyDown">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="confirm-title" class="modal-title fs-5">@Title</h2>
+                <button type="button" class="btn-close" aria-label="Fermer" disabled="@Pending" @onclick="OnClose"></button>
+            </div>
+
+            <div class="modal-body">
+                @ChildContent
+                @if (Error is not null)
+                {
+                    <div class="alert alert-danger mt-3 mb-0" role="alert">@Error</div>
+                }
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" disabled="@Pending" @onclick="OnClose">@CloseLabel</button>
+                <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" disabled="@Pending" @onclick="OnConfirm">
+                    @if (Pending)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    else if (ConfirmIcon is not null)
+                    {
+                        <Icon Name="@ConfirmIcon" />
+                    }
+                    @ConfirmLabel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string ConfirmLabel { get; set; } = "";
+    [Parameter] public string? ConfirmIcon { get; set; }
+
+    /// <summary>Libellé du bouton qui ferme sans agir (« Annuler » par défaut ; à changer si l'action est elle-même une annulation).</summary>
+    [Parameter] public string CloseLabel { get; set; } = "Annuler";
+
+    /// <summary>Texte d'explication de l'action.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Action en cours : boutons désactivés, Échap sans effet.</summary>
+    [Parameter] public bool Pending { get; set; }
+
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference dialog;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await dialog.FocusAsync();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !Pending)
+            await OnClose.InvokeAsync();
+    }
+}
