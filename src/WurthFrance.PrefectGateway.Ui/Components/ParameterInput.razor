@@ -1,37 +1,35 @@
-@* Un champ du formulaire de lancement, selon le type du paramètre. *@
+@* Un champ du formulaire de lancement, selon le type du paramètre (classes de formulaire Bootstrap). *@
 
 @if (Field.Kind == FieldKind.Boolean)
 {
-    <div class="field">
-        <label class="inline">
-            <input type="checkbox" @bind="Field.Checked" disabled="@Field.ReadOnly" />
-            <span class="strong">@Field.Title</span>
-        </label>
+    <div class="form-check mb-3">
+        <input id="@id" class="form-check-input" type="checkbox" @bind="Field.Checked" disabled="@Field.ReadOnly" />
+        <label class="form-check-label fw-semibold" for="@id">@Field.Title</label>
         @if (Field.Description is not null)
         {
-            <p class="field-help indent">@Field.Description</p>
+            <div class="form-text mt-0">@Field.Description</div>
         }
     </div>
 }
 else
 {
-    <div class="field">
-        <label for="@id" class="field-label">
+    <div class="mb-3">
+        <label for="@id" class="form-label fw-semibold">
             @Field.Title
             @if (Field.ReadOnly)
             {
-                <span class="muted small"> (non modifiable)</span>
+                <span class="small fw-normal text-body-secondary"> (non modifiable)</span>
             }
             else if (Field.Required)
             {
-                <span class="muted" title="Obligatoire"> *</span>
+                <span class="text-body-secondary" title="Obligatoire"> *</span>
             }
         </label>
 
         @switch (Field.Kind)
         {
             case FieldKind.Enum:
-                <select id="@id" class="input" @bind="Field.Text" disabled="@Field.ReadOnly" aria-invalid="@Invalid">
+                <select id="@id" class="form-select @InvalidClass" @bind="Field.Text" disabled="@Field.ReadOnly">
                     @if (!Field.Required || Field.Text == "")
                     {
                         <option value="">@(Field.Nullable ? "(aucune)" : "(par défaut)")</option>
@@ -45,30 +43,29 @@ else
                 break;
 
             case FieldKind.StringList:
-                <textarea id="@id" class="input" rows="3" placeholder="Une valeur par ligne"
-                          @bind="Field.Text" readonly="@Field.ReadOnly" aria-invalid="@Invalid"></textarea>
+                <textarea id="@id" class="form-control @InvalidClass" rows="3" placeholder="Une valeur par ligne"
+                          @bind="Field.Text" readonly="@Field.ReadOnly"></textarea>
                 break;
 
             case FieldKind.Json:
-                <textarea id="@id" class="input mono" rows="4" spellcheck="false" placeholder="Valeur JSON"
-                          @bind="Field.Text" readonly="@Field.ReadOnly" aria-invalid="@Invalid"></textarea>
+                <textarea id="@id" class="form-control font-monospace @InvalidClass" rows="4" spellcheck="false" placeholder="Valeur JSON"
+                          @bind="Field.Text" readonly="@Field.ReadOnly"></textarea>
                 break;
 
             default:
-                <input id="@id" class="input" type="@InputType" inputmode="@InputMode"
+                <input id="@id" class="form-control @InvalidClass" type="@InputType" inputmode="@InputMode"
                        @bind="Field.Text" readonly="@Field.ReadOnly"
-                       disabled="@(Field.ReadOnly && Field.Kind is FieldKind.Date or FieldKind.DateTime)"
-                       aria-invalid="@Invalid" />
+                       disabled="@(Field.ReadOnly && Field.Kind is FieldKind.Date or FieldKind.DateTime)" />
                 break;
         }
 
-        @if (Field.Description is not null)
-        {
-            <p class="field-help">@Field.Description</p>
-        }
         @if (Field.Error is not null)
         {
-            <p class="field-error">@Field.Error</p>
+            <div class="invalid-feedback">@Field.Error</div>
+        }
+        @if (Field.Description is not null)
+        {
+            <div class="form-text">@Field.Description</div>
         }
     </div>
 }
@@ -78,7 +75,8 @@ else
 
     private readonly string id = $"param-{Guid.NewGuid():N}";
 
-    private bool Invalid => Field.Error is not null;
+    /// <summary>Bootstrap affiche le champ en rouge et le message .invalid-feedback qui le suit.</summary>
+    private string? InvalidClass => Field.Error is not null ? "is-invalid" : null;
 
     private string InputType => Field.Kind switch
     {

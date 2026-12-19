@@ -1,0 +1,10 @@
+@* Encart « rien à afficher » : un titre et une explication. *@
+<div class="card card-body text-center py-5">
+    <p class="fw-semibold mb-1">@Title</p>
+    <p class="text-body-secondary mb-0">@ChildContent</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

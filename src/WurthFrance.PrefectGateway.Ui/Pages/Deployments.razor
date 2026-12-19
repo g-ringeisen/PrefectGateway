@@ -8,11 +8,11 @@
 
 <PageHeader Title="Déploiements" Meta="@(deployments is null ? null : $"{deployments.Count} visible{(deployments.Count > 1 ? "s" : "")}")">
     <Actions>
-        <label class="search">
-            <span class="sr-only">Filtrer les déploiements</span>
-            <Icon Name="search" Class="search-icon" />
-            <input type="search" placeholder="Nom ou tag" @bind="filter" @bind:event="oninput" />
-        </label>
+        <div class="input-group search">
+            <span class="input-group-text bg-transparent text-body-secondary"><Icon Name="search" /></span>
+            <input type="search" class="form-control" placeholder="Nom ou tag" aria-label="Filtrer les déploiements"
+                   @bind="filter" @bind:event="oninput" />
+        </div>
     </Actions>
 </PageHeader>
 
@@ -26,22 +26,21 @@ else if (deployments is null)
 }
 else if (deployments.Count == 0)
 {
-    <div class="empty-state">
-        <p class="strong">Aucun déploiement accessible</p>
-        <p class="muted">Vos droits ne couvrent aucun déploiement de ce workspace. Demandez l'accès à un administrateur Prefect.</p>
-    </div>
+    <EmptyState Title="Aucun déploiement accessible">
+        Vos droits ne couvrent aucun déploiement de ce workspace. Demandez l'accès à un administrateur Prefect.
+    </EmptyState>
 }
 else
 {
     var rows = Rows().ToList();
-    <div class="table-card">
-        <table>
+    <div class="card overflow-x-auto">
+        <table class="table table-hover align-top mb-0">
             <thead>
-                <tr>
-                    <th>Flux / déploiement</th>
-                    <th>Planification</th>
-                    <th>Dernier run</th>
-                    <th><span class="sr-only">Actions</span></th>
+                <tr class="small">
+                    <th class="fw-normal text-body-secondary">Flux / déploiement</th>
+                    <th class="fw-normal text-body-secondary">Planification</th>
+                    <th class="fw-normal text-body-secondary">Dernier run</th>
+                    <th><span class="visually-hidden">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -51,37 +50,37 @@ else
                     var runDate = run?.StartTime ?? run?.ExpectedStartTime;
                     <tr @key="deployment.Id">
                         <td>
-                            <div><span class="strong">@flowName</span><span class="muted"> / </span>@deployment.Name</div>
+                            <div><span class="fw-semibold">@flowName</span><span class="text-body-secondary"> / </span>@deployment.Name</div>
                             @if (deployment.Tags is { Count: > 0 } tags)
                             {
-                                <div class="tags">
+                                <div class="d-flex flex-wrap gap-1 mt-1">
                                     @foreach (var tag in tags)
                                     {
-                                        <span class="tag">@tag</span>
+                                        <span class="badge fw-normal bg-body-secondary text-body-secondary">@tag</span>
                                     }
                                 </div>
                             }
                         </td>
-                        <td class="muted">
+                        <td class="text-body-secondary">
                             @Formatting.DescribeSchedules(deployment.Schedules)
                             @if (deployment.Paused)
                             {
                                 <span class="small"> (en pause)</span>
                             }
                         </td>
-                        <td class="nowrap">
+                        <td class="text-nowrap">
                             <StateBadge Type="@run?.StateType" Name="@run?.StateName" />
                             @if (run is not null)
                             {
-                                <span class="muted small run-date" title="@Formatting.FormatFullDate(runDate, Browser.TimeZone)">
+                                <span class="ms-2 small text-body-secondary" title="@Formatting.FormatFullDate(runDate, Browser.TimeZone)">
                                     @Formatting.FormatRunDate(runDate, DateTimeOffset.Now, Browser.TimeZone)
                                 </span>
                             }
                         </td>
-                        <td class="actions">
+                        <td class="text-end py-1 align-middle">
                             @if (runnable.Contains(deployment.Id))
                             {
-                                <button type="button" class="button button-outline button-small"
+                                <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
                                         @onclick="() => launching = (deployment, flowName)">
                                     <Icon Name="play" /> Lancer
                                 </button>
@@ -92,7 +91,7 @@ else
                 @if (rows.Count == 0)
                 {
                     <tr>
-                        <td colspan="4" class="muted center">Aucun déploiement ne correspond à « @filter ».</td>
+                        <td colspan="4" class="text-center text-body-secondary">Aucun déploiement ne correspond à « @filter ».</td>
                     </tr>
                 }
             </tbody>

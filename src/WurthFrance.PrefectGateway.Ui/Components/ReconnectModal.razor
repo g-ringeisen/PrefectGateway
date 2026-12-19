@@ -4,7 +4,7 @@
    wwwroot/reconnect.js ouvre et ferme la fenêtre et branche les boutons.
    Rendue en HTML statique dans App.razor : elle doit exister même quand la connexion est coupée. *@
 <dialog id="components-reconnect-modal" class="reconnect" aria-live="polite">
-    <Icon Name="loader" Class="spin reconnect-when-show reconnect-when-retrying" Size="24" />
+    <span class="spinner-border reconnect-when-show reconnect-when-retrying" aria-hidden="true"></span>
 
     <p class="reconnect-when-show">Connexion au serveur perdue.<br />Reconnexion en cours…</p>
     <p class="reconnect-when-retrying">
@@ -15,8 +15,8 @@
     <p class="reconnect-when-paused">La session a été mise en pause par le serveur.</p>
     <p class="reconnect-when-resume-failed">La session n'a pas pu être reprise.<br />Rechargez la page.</p>
 
-    <button type="button" id="reconnect-retry" class="button button-primary reconnect-when-failed">Réessayer</button>
-    <button type="button" id="reconnect-resume" class="button button-primary reconnect-when-paused">Reprendre</button>
-    <button type="button" id="reconnect-reload" class="button button-primary reconnect-when-resume-failed">Recharger la page</button>
+    <button type="button" id="reconnect-retry" class="btn btn-primary reconnect-when-failed">Réessayer</button>
+    <button type="button" id="reconnect-resume" class="btn btn-primary reconnect-when-paused">Reprendre</button>
+    <button type="button" id="reconnect-reload" class="btn btn-primary reconnect-when-resume-failed">Recharger la page</button>
 </dialog>
 <script src="@Assets["_content/WurthFrance.PrefectGateway.Ui/reconnect.js"]"></script>

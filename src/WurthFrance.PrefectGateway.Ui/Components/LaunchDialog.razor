@@ -3,54 +3,69 @@
 @inject BrowserSettings Browser
 @inject ToastService Toasts
 
-<div class="dialog-overlay" @onkeydown="OnKeyDown">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="launch-title">
-        <form class="dialog-form" @onsubmit="SubmitAsync" novalidate>
-            <div class="dialog-header">
-                <h2 id="launch-title">Lancer @FlowName / @Deployment.Name</h2>
-                @if (!string.IsNullOrEmpty(Deployment.Description))
-                {
-                    <p class="muted">@Deployment.Description</p>
-                }
+@* Fenêtre modale Bootstrap affichée par Blazor (classe "show") : pas de JavaScript Bootstrap. *@
+<div class="modal-backdrop fade show"></div>
+<div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="launch-title"
+     @onkeydown="OnKeyDown">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" @onsubmit="SubmitAsync" novalidate>
+            <div class="modal-header">
+                <h2 id="launch-title" class="modal-title fs-5">Lancer @FlowName / @Deployment.Name</h2>
+                <button type="button" class="btn-close" aria-label="Fermer" disabled="@pending" @onclick="OnClose"></button>
             </div>
 
-            <div class="dialog-body">
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(Deployment.Description))
+                {
+                    <p class="text-body-secondary">@Deployment.Description</p>
+                }
                 @if (fields.Count == 0)
                 {
-                    <p class="muted">Ce flux n'a pas de paramètre.</p>
+                    <p class="text-body-secondary">Ce flux n'a pas de paramètre.</p>
                 }
                 @foreach (var field in fields)
                 {
                     <ParameterInput Field="field" @key="field.Name" />
                 }
 
-                <fieldset class="when">
-                    <legend class="sr-only">Quand lancer</legend>
-                    <div class="row">
-                        <label class="inline"><input type="radio" name="when" checked="@(!later)" @onchange="() => later = false" /> Maintenant</label>
-                        <label class="inline"><input type="radio" name="when" checked="@later" @onchange="() => later = true" /> Plus tard</label>
+                <fieldset class="border-top pt-3">
+                    <legend class="visually-hidden">Quand lancer</legend>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="when" id="when-now" checked="@(!later)" @onchange="() => later = false" />
+                        <label class="form-check-label" for="when-now">Maintenant</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="when" id="when-later" checked="@later" @onchange="() => later = true" />
+                        <label class="form-check-label" for="when-later">Plus tard</label>
                     </div>
                     @if (later)
                     {
-                        <input type="datetime-local" class="input" aria-label="Date et heure du lancement"
-                               aria-invalid="@(whenError is not null)" @bind="scheduledAt" />
+                        <input type="datetime-local" class="form-control mt-2 @(whenError is not null ? "is-invalid" : "")"
+                               aria-label="Date et heure du lancement" @bind="scheduledAt" />
                         @if (whenError is not null)
                         {
-                            <p class="field-error">@whenError</p>
+                            <div class="invalid-feedback">@whenError</div>
                         }
                     }
                 </fieldset>
 
                 @if (launchError is not null)
                 {
-                    <div class="alert alert-error" role="alert">@launchError</div>
+                    <div class="alert alert-danger mt-3 mb-0" role="alert">@launchError</div>
                 }
             </div>
 
-            <div class="dialog-footer">
-                <button type="button" class="button button-outline" disabled="@pending" @onclick="OnClose">Annuler</button>
-                <button type="submit" class="button button-primary" disabled="@pending">
-                    <Icon Name="@(pending ? "loader" : "play")" Class="@(pending ? "spin" : null)" />
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" disabled="@pending" @onclick="OnClose">Annuler</button>
+                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" disabled="@pending">
+                    @if (pending)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    else
+                    {
+                        <Icon Name="play" />
+                    }
                     @(later ? "Planifier" : "Lancer")
                 </button>
             </div>

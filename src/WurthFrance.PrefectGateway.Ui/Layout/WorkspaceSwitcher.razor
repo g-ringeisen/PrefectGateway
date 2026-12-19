@@ -5,22 +5,23 @@
 {
     @if (Workspaces.Count == 1)
     {
-        <span class="muted hide-small">@CurrentWorkspace.Name</span>
+        <span class="text-body-secondary d-none d-sm-inline">@CurrentWorkspace.Name</span>
     }
     else
     {
         <Dropdown Label="Changer de workspace">
-            <Trigger>@CurrentWorkspace.Name <Icon Name="chevron-down" /></Trigger>
+            <Trigger>@CurrentWorkspace.Name</Trigger>
             <ChildContent>
-                <div class="menu-label muted small">Workspace</div>
+                <h6 class="dropdown-header">Workspace</h6>
                 @foreach (var workspace in Workspaces)
                 {
-                    <button type="button" class="menu-item" role="menuitemradio" aria-checked="@(workspace.Id == Current)"
+                    <button type="button" class="dropdown-item d-flex align-items-center gap-2" role="menuitemradio"
+                            aria-checked="@(workspace.Id == Current)"
                             @onclick="() => Navigation.NavigateTo(DeploymentsUrl(workspace.Id))">
                         @workspace.Name
                         @if (workspace.Id == Current)
                         {
-                            <Icon Name="check" Class="menu-check" />
+                            <Icon Name="check" Class="ms-auto" />
                         }
                     </button>
                 }

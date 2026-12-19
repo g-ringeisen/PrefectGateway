@@ -16,7 +16,7 @@ else if (!Settings.IsLoaded || workspaces is null)
 {
     @if (error is not null)
     {
-        <div class="page-padding"><ErrorMessage Message="@error" /></div>
+        <div class="p-4"><ErrorMessage Message="@error" /></div>
     }
     else
     {
@@ -26,24 +26,23 @@ else if (!Settings.IsLoaded || workspaces is null)
 else
 {
     <div class="shell">
-        <header class="topbar">
-            <button type="button" class="icon-button drawer-toggle" aria-label="Ouvrir le menu" @onclick="() => drawerOpen = true">
+        <header class="topbar d-flex align-items-center gap-3 px-3 border-bottom">
+            <button type="button" class="btn btn-sm drawer-toggle" aria-label="Ouvrir le menu" @onclick="() => drawerOpen = true">
                 <Icon Name="menu" />
             </button>
-            <a href="" class="brand">
+            <a href="" class="d-flex align-items-center gap-3 text-reset text-decoration-none">
                 <BrandLogo />
-                <span class="strong">PrefectGateway</span>
+                <span class="fw-semibold">PrefectGateway</span>
             </a>
             <WorkspaceSwitcher Workspaces="workspaces" Current="currentWorkspace" />
-            <div class="spacer"></div>
             <UserMenu User="user" />
         </header>
 
         <div class="shell-body">
-            <aside class="sidebar @(Settings.SidebarCollapsed ? "collapsed" : "")">
+            <aside class="sidebar d-flex flex-column bg-body-tertiary border-end @(Settings.SidebarCollapsed ? "collapsed" : "")">
                 <SideNav Workspace="@currentWorkspace" Collapsed="Settings.SidebarCollapsed" />
-                <div class="sidebar-footer">
-                    <button type="button" class="button button-ghost button-small sidebar-toggle"
+                <div class="mt-auto p-2">
+                    <button type="button" class="btn btn-sm w-100 d-flex align-items-center gap-2 text-body-secondary @(Settings.SidebarCollapsed ? "justify-content-center" : "")"
                             aria-label="@(Settings.SidebarCollapsed ? "Déplier le menu" : "Réduire le menu")"
                             @onclick="() => Settings.SetSidebarCollapsedAsync(!Settings.SidebarCollapsed)">
                         <Icon Name="@(Settings.SidebarCollapsed ? "chevrons-right" : "chevrons-left")" />
@@ -57,22 +56,21 @@ else
 
             @if (drawerOpen)
             {
-                <div class="drawer" @onkeydown="@(e => { if (e.Key == "Escape") drawerOpen = false; })">
-                    <button type="button" class="drawer-backdrop" aria-label="Fermer le menu" @onclick="() => drawerOpen = false"></button>
-                    <aside class="drawer-panel" aria-label="Menu">
-                        <div class="drawer-header">
-                            <span class="strong">PrefectGateway</span>
-                            <button type="button" class="icon-button" aria-label="Fermer le menu" @onclick="() => drawerOpen = false">
-                                <Icon Name="x" />
-                            </button>
-                        </div>
+                @* Tiroir mobile : offcanvas Bootstrap, ouvert et fermé par Blazor (classe "show"). *@
+                <div class="offcanvas-backdrop fade show" @onclick="() => drawerOpen = false"></div>
+                <aside class="offcanvas offcanvas-start show bg-body-tertiary" aria-label="Menu" @onkeydown="@(e => { if (e.Key == "Escape") drawerOpen = false; })">
+                    <div class="offcanvas-header border-bottom">
+                        <span class="offcanvas-title fw-semibold">PrefectGateway</span>
+                        <button type="button" class="btn-close" aria-label="Fermer le menu" @onclick="() => drawerOpen = false"></button>
+                    </div>
+                    <div class="offcanvas-body p-0">
                         <SideNav Workspace="@currentWorkspace" OnNavigate="() => drawerOpen = false" />
-                    </aside>
-                </div>
+                    </div>
+                </aside>
             }
 
             <main class="content">
-                <div class="content-inner">@Body</div>
+                <div class="content-inner px-3 px-lg-4 py-4">@Body</div>
             </main>
         </div>
     </div>

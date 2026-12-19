@@ -59,23 +59,28 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 
 ## Couleurs
 
-Toutes les couleurs sont des variables CSS ; aucune valeur en dur dans les composants.
+Toutes les couleurs sont des variables CSS ; aucune valeur en dur dans les composants. Les variables
+Bootstrap (`--bs-*`) sont redéfinies dans `wwwroot/app.css` pour suivre la charte ; les classes Bootstrap
+correspondantes s'utilisent directement dans les composants.
 
 ### Neutres et interface
 
-| Variable | Clair | Sombre | Usage |
-|---|---|---|---|
-| `--pg-bg` | `#F5F5F4` | `#141414` | Fond de page |
-| `--pg-surface` | `#FFFFFF` | `#1E1E1E` | Barre, menu, tableaux, dialogues |
-| `--pg-surface-sunken` | `#EFEFEE` | `#191919` | Menu latéral, zones de logs |
-| `--pg-hover` | `#E6E6E4` | `#2A2A2A` | Survol, élément sélectionné |
-| `--pg-border` | `#E2E2E0` | `#2E2E2E` | Filets |
-| `--pg-text` | `#1A1A1A` | `#EDEDED` | Texte principal |
-| `--pg-text-muted` | `#5F5F5C` | `#A3A3A3` | Texte secondaire (contraste ≥ 4,5:1) |
-| `--pg-primary` | `#2B2B2B` | `#EDEDED` | Bouton principal (fond) |
-| `--pg-on-primary` | `#FFFFFF` | `#141414` | Texte du bouton principal |
-| `--pg-focus` | `#1F6FD1` | `#6AA8F0` | Anneau de focus, liens |
-| `--pg-brand` | `#CC0000` | `#CC0000` | Logo uniquement |
+| Variable | Clair | Sombre | Usage | Classe Bootstrap |
+|---|---|---|---|---|
+| `--bs-body-bg` | `#F5F5F4` | `#141414` | Fond de page | `bg-body` |
+| `--pg-surface` | `#FFFFFF` | `#1E1E1E` | Barre, cartes, tableaux, menus, dialogues | `card`, `table`, `modal`… |
+| `--bs-tertiary-bg` | `#EFEFEE` | `#191919` | Menu latéral, zones de logs | `bg-body-tertiary` |
+| `--bs-secondary-bg` | `#E6E6E4` | `#2A2A2A` | Survol, élément sélectionné, tags | `bg-body-secondary` |
+| `--bs-border-color` | `#E2E2E0` | `#2E2E2E` | Filets | `border` |
+| `--bs-body-color` | `#1A1A1A` | `#EDEDED` | Texte principal | `text-body` |
+| `--bs-secondary-color` | `#5F5F5C` | `#A3A3A3` | Texte secondaire (contraste ≥ 4,5:1) | `text-body-secondary` |
+| `--pg-primary` | `#2B2B2B` | `#EDEDED` | Bouton principal (fond) | `btn-primary` |
+| `--pg-on-primary` | `#FFFFFF` | `#141414` | Texte du bouton principal | `btn-primary` |
+| (bleu Bootstrap) | `#0D6EFD` | variante claire | Anneau de focus, liens, cases cochées | — |
+| — | `#CC0000` | `#CC0000` | Logo uniquement | — |
+
+Le bleu de Bootstrap est conservé pour le focus, les liens et les cases cochées : il joue le rôle du bleu
+de focus de la charte, et le changer demanderait de recompiler Bootstrap (Sass).
 
 ### États des runs
 
@@ -107,10 +112,13 @@ Information : teinte `RUNNING`.
 | Usage | Police | Taille | Graisse |
 |---|---|---|---|
 | Texte courant, tableaux | Wuerth Sans (repli : police système) | 14 px | 400 (Book) |
-| Libellés, en-têtes de colonnes | idem | 13 px | 400, couleur secondaire |
-| Titres de page | idem | 20 px | 600 (DemiBold) |
-| Titres de section | idem | 16 px | 600 |
-| Logs, identifiants, JSON | `ui-monospace, "Cascadia Mono", Consolas, monospace` | 13 px | 400 |
+| Libellés, en-têtes de colonnes | idem | 12 px (`small`) | 400, couleur secondaire |
+| Titres de page | idem | 21 px (`fs-4`) | 600 (`fw-semibold`) |
+| Titres de section, de dialogue | idem | 17,5 px (`fs-5`) | 600 |
+| Logs, identifiants, JSON | `ui-monospace, "Cascadia Mono", Consolas, monospace` (`font-monospace`) | 13 px | 400 |
+
+La taille de base est fixée à 14 px (`html { font-size: 87.5% }`) : toutes les tailles Bootstrap, en rem,
+en découlent.
 
 Pile de repli : `"Wuerth Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif`.
 Les graisses Black et Black Condensed sont réservées à la communication et ne sont pas utilisées dans
@@ -135,10 +143,20 @@ polices.
 
 ## Mise en œuvre
 
-L'interface est en Blazor Server (projet `WurthFrance.PrefectGateway.Ui`), sans bibliothèque de
-composants : une seule feuille de styles, `wwwroot/app.css`, déclare les variables de la charte et les
-classes utilisées par les composants. Les couleurs d'état sont des variables propres
-(`--pg-state-{type}-bg` et `--pg-state-{type}-fg`), utilisées par un composant `StateBadge` unique.
+L'interface est en Blazor Server (projet `WurthFrance.PrefectGateway.Ui`) et s'appuie sur
+**Bootstrap 5.3, CSS seule** :
+
+- `wwwroot/lib/bootstrap/bootstrap.min.css` : fichier officiel recopié tel quel (version dans son
+  en-tête, licence MIT à côté). Pas de npm : mettre à jour Bootstrap, c'est remplacer ce fichier.
+- **Pas de JavaScript Bootstrap.** Menus (`Dropdown`), dialogue de lancement (`modal`), tiroir mobile
+  (`offcanvas`) et notifications (`toast`) sont des composants Blazor qui posent eux-mêmes la classe
+  `show`. Le JavaScript de Bootstrap modifierait la page à l'insu de Blazor.
+- Thème clair / sombre : attribut `data-bs-theme` de `<html>`, posé par `wwwroot/app.js`.
+- `wwwroot/app.css`, chargé après Bootstrap, ne contient que la charte appliquée aux variables Bootstrap
+  et ce que Bootstrap ne fournit pas (coque avec menu latéral réductible, badges d'état des runs,
+  fenêtre de reconnexion). Avant d'y ajouter une règle, chercher la classe Bootstrap équivalente.
+- Les couleurs d'état sont des variables propres (`--pg-state-{type}-bg` et `--pg-state-{type}-fg`),
+  utilisées par un composant `StateBadge` unique.
 
 ## Fichiers de marque et licence
 

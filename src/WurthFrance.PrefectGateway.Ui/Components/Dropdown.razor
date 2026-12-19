@@ -1,5 +1,7 @@
 @*
-    Menu déroulant simple : un bouton ouvre le menu, un clic sur un élément ou en dehors le referme, Échap aussi.
+    Menu déroulant Bootstrap piloté par Blazor (sans le JavaScript de Bootstrap) : un bouton ouvre le menu,
+    un clic sur un élément ou en dehors le referme, Échap aussi.
+    Contenu : éléments Bootstrap (dropdown-item, dropdown-header, dropdown-divider, dropdown-item-text).
 *@
 <div class="dropdown" @onkeydown="OnKeyDown">
     <button type="button" class="@ButtonClass" aria-haspopup="menu" aria-expanded="@open" aria-label="@Label"
@@ -9,7 +11,9 @@
     @if (open)
     {
         <div class="dropdown-backdrop" @onclick="Close"></div>
-        <div class="dropdown-menu @(AlignEnd ? "align-end" : "")" role="menu" @onclick="Close">
+        @* data-bs-popper="static" : position sous le bouton, calculée par la CSS de Bootstrap. *@
+        <div class="dropdown-menu show @(AlignEnd ? "dropdown-menu-end" : "") @MenuClass" data-bs-popper="static"
+             role="menu" @onclick="Close">
             @ChildContent
         </div>
     }
@@ -18,7 +22,8 @@
 @code {
     [Parameter, EditorRequired] public RenderFragment Trigger { get; set; } = default!;
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
-    [Parameter] public string ButtonClass { get; set; } = "button button-outline button-small";
+    [Parameter] public string ButtonClass { get; set; } = "btn btn-sm btn-outline-secondary dropdown-toggle";
+    [Parameter] public string? MenuClass { get; set; }
     [Parameter] public string? Label { get; set; }
     [Parameter] public bool AlignEnd { get; set; }
 

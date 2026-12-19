@@ -36,7 +36,7 @@ Détail, schémas et règles à respecter en développement : [docs/architecture
 |---|---|
 | `src/WurthFrance.PrefectGateway.Core` | Modèles, catalogue de routes, **garde** (`Guard/`), format des clés, interfaces (sans dépendance web) |
 | `src/WurthFrance.PrefectGateway.Infrastructure` | Implémentations : configuration, audit, appels à Prefect (`GuardedPrefectClient` pour l'interface) |
-| `src/WurthFrance.PrefectGateway.Ui` | Interface web Blazor : pages, composants, styles (`wwwroot/app.css`) |
+| `src/WurthFrance.PrefectGateway.Ui` | Interface web Blazor : pages, composants ; styles Bootstrap 5.3 (CSS seule) + `wwwroot/app.css` pour la charte |
 | `src/WurthFrance.PrefectGateway.Host` | ASP.NET Core : authentification, proxy YARP, hébergement de l'interface |
 | `tests/…UnitTests` | Catalogue, clés, règles d'accès, validation de configuration, formulaire de lancement, formats, règle d'architecture de l'interface (`Architecture/`) |
 | `tests/…IntegrationTests` | Gateway en mémoire contre un vrai serveur Prefect, dont la matrice commune aux deux entrées (`EntryParityTests`) |

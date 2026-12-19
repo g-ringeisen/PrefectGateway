@@ -1,9 +1,9 @@
-<nav class="side-nav" aria-label="Navigation principale">
+<nav class="side-nav nav nav-pills flex-column gap-1 p-2" aria-label="Navigation principale">
     @if (Workspace is not null)
     {
         @foreach (var item in Items)
         {
-            <NavLink class="nav-item" href="@($"w/{Uri.EscapeDataString(Workspace)}/{item.Path}")" Match="NavLinkMatch.Prefix"
+            <NavLink class="nav-link" href="@($"w/{Uri.EscapeDataString(Workspace)}/{item.Path}")" Match="NavLinkMatch.Prefix"
                      title="@(Collapsed ? item.Label : null)" @onclick="OnNavigate">
                 <Icon Name="@item.Icon" Size="18" />
                 @if (!Collapsed)
@@ -13,8 +13,8 @@
             </NavLink>
         }
     }
-    <div class="nav-separator"></div>
-    <NavLink class="nav-item" href="api-keys" title="@(Collapsed ? "Clés API" : null)" @onclick="OnNavigate">
+    <hr class="my-2" />
+    <NavLink class="nav-link" href="api-keys" title="@(Collapsed ? "Clés API" : null)" @onclick="OnNavigate">
         <Icon Name="key-round" Size="18" />
         @if (!Collapsed)
         {

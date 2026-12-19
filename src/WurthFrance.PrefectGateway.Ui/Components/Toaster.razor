@@ -1,21 +1,21 @@
 @implements IDisposable
 @inject ToastService Toasts
 
-<div class="toaster" aria-live="polite">
+<div class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite">
     @foreach (var toast in Toasts.Toasts)
     {
-        <div class="toast" role="status">
-            <Icon Name="check" Class="toast-icon" />
-            <div>
-                <div class="strong">@toast.Title</div>
-                @if (toast.Description is not null)
-                {
-                    <div class="muted small">@toast.Description</div>
-                }
+        <div class="toast show" role="status">
+            <div class="toast-body d-flex align-items-start gap-2">
+                <Icon Name="check" Class="mt-1 text-success" />
+                <div class="flex-grow-1">
+                    <div class="fw-semibold">@toast.Title</div>
+                    @if (toast.Description is not null)
+                    {
+                        <div class="small text-body-secondary">@toast.Description</div>
+                    }
+                </div>
+                <button type="button" class="btn-close" aria-label="Fermer" @onclick="() => Toasts.Dismiss(toast.Id)"></button>
             </div>
-            <button type="button" class="icon-button" aria-label="Fermer" @onclick="() => Toasts.Dismiss(toast.Id)">
-                <Icon Name="x" Size="14" />
-            </button>
         </div>
     }
 </div>

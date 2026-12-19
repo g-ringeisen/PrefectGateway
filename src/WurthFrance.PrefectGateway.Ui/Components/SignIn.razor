@@ -2,19 +2,19 @@
 @inject GatewayUiOptions Options
 @inject NavigationManager Navigation
 
-<div class="sign-in">
-    <div class="sign-in-card">
-        <h1>PrefectGateway</h1>
+<div class="d-flex align-items-center justify-content-center h-100 p-4">
+    <div class="card card-body text-center p-4" style="max-width: 24rem">
+        <h1 class="fs-4 fw-semibold">PrefectGateway</h1>
         @if (Options.LoginUrl is not null)
         {
-            <p class="muted">Connectez-vous avec votre compte d'entreprise pour continuer.</p>
-            <a class="button button-primary button-block" href="@LoginHref">
+            <p class="text-body-secondary">Connectez-vous avec votre compte d'entreprise pour continuer.</p>
+            <a class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2 mt-2" href="@LoginHref">
                 <Icon Name="log-in" /> Se connecter
             </a>
         }
         else
         {
-            <p class="muted">
+            <p class="text-body-secondary mb-0">
                 La connexion par compte d'entreprise n'est pas configurée sur cette gateway. Seul l'accès par clé API est possible.
             </p>
         }

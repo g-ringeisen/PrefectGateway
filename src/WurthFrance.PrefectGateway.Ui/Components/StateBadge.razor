@@ -1,14 +1,14 @@
 @* État d'un run : toujours icône + libellé + couleur (charte, « États des runs »). *@
 @if (Type is not null && States.TryGetValue(Type, out var style))
 {
-    <span class="state-badge" style="background-color: var(--pg-state-@(style.Tone)-bg); color: var(--pg-state-@(style.Tone)-fg)" data-state="@Type">
+    <span class="badge state-badge" style="background-color: var(--pg-state-@(style.Tone)-bg); color: var(--pg-state-@(style.Tone)-fg)" data-state="@Type">
         <Icon Name="@style.Icon" Size="14" Class="@(style.Spin ? "spin" : null)" />
         @Label(Type, Name)
     </span>
 }
 else
 {
-    <span class="state-badge-empty">
+    <span class="d-inline-flex align-items-center gap-1 small text-body-secondary">
         <Icon Name="circle-dashed" Size="14" />
         Aucun run
     </span>

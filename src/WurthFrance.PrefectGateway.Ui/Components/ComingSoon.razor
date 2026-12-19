@@ -1,9 +1,6 @@
 <PageTitle>@Title · PrefectGateway</PageTitle>
 <PageHeader Title="@Title" />
-<div class="empty-state">
-    <p class="strong">Bientôt disponible</p>
-    <p class="muted">@Description</p>
-</div>
+<EmptyState Title="Bientôt disponible">@Description</EmptyState>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";
