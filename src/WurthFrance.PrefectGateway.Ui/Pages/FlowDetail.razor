@@ -7,6 +7,7 @@
 *@
 @implements IDisposable
 @inject PrefectApi Api
+@inject LiveUpdates Live
 @inject BrowserSettings Browser
 @inject ToastService Toasts
 
@@ -159,7 +160,7 @@ else
                     @if (artifacts[0].Created is { } created)
                     {
                         <p class="small text-body-secondary" title="@Formatting.FormatFullDate(created, Browser.TimeZone)">
-                            Dernière exécution qui en a produit : @Formatting.FormatRunDate(created, DateTimeOffset.Now, Browser.TimeZone)
+                            Dernière exécution qui en a produit : <RelativeTime Value="created" />
                         </p>
                     }
                     <ArtifactList Artifacts="artifacts" />
@@ -185,7 +186,7 @@ else
 
     private const int UpcomingLimit = 3;
     private const int PastLimit = 20;
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
 
     private (string Workspace, Guid Id)? loaded;
     private Deployment? deployment;
@@ -200,6 +201,7 @@ else
     private bool pausing;
     private string? pauseError;
     private readonly CancellationTokenSource disposed = new();
+    private IDisposable? refresher;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -224,21 +226,7 @@ else
         }
     }
 
-    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
-
-    private async Task RefreshPeriodicallyAsync()
-    {
-        using var timer = new PeriodicTimer(RefreshInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(disposed.Token))
-                await InvokeAsync(RefreshAsync);
-        }
-        catch (OperationCanceledException)
-        {
-            // page fermée
-        }
-    }
+    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshAsync));
 
     private async Task RefreshAsync()
     {
@@ -257,10 +245,12 @@ else
 
     private async Task LoadRunsAndArtifactsAsync(CancellationToken ct)
     {
-        upcoming = await Api.GetUpcomingRunsAsync(Workspace, DeploymentId, UpcomingLimit, ct);
-        past = await Api.GetPastRunsAsync(Workspace, DeploymentId, PastLimit, ct);
-        artifacts = await Api.GetLatestRunArtifactsAsync(Workspace, DeploymentId, ct);
-        runArtifacts = await Api.GetArtifactsByRunAsync(Workspace, past.Select(r => r.Id), ct);
+        // En parallèle ; les artefacts par exécution attendent la liste des exécutions passées.
+        var upcomingTask = Api.GetUpcomingRunsAsync(Workspace, DeploymentId, UpcomingLimit, ct);
+        var artifactsTask = Api.GetLatestRunArtifactsAsync(Workspace, DeploymentId, ct);
+        var loadedPast = await Api.GetPastRunsAsync(Workspace, DeploymentId, PastLimit, ct);
+        var runArtifactsTask = Api.GetArtifactsByRunAsync(Workspace, loadedPast.Select(r => r.Id), ct);
+        (upcoming, past, artifacts, runArtifacts) = (await upcomingTask, loadedPast, await artifactsTask, await runArtifactsTask);
     }
 
     private async Task TogglePausedAsync()
@@ -285,5 +275,9 @@ else
         }
     }
 
-    public void Dispose() => disposed.Cancel();
+    public void Dispose()
+    {
+        refresher?.Dispose();
+        disposed.Cancel();
+    }
 }

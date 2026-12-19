@@ -24,7 +24,7 @@
                     <td class="ps-3"><a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover" href="@Pages.RunDetail.Url(Workspace, run.Id)">@run.Name</a></td>
                     <td class="text-nowrap"><StateBadge Type="@run.StateType" Name="@run.StateName" /></td>
                     <td class="text-nowrap small text-body-secondary" title="@Formatting.FormatFullDate(date, Browser.TimeZone)">
-                        @Formatting.FormatRunDate(date, DateTimeOffset.Now, Browser.TimeZone)
+                        <RelativeTime Value="date" />
                     </td>
                     <td class="small text-body-secondary @(Upcoming ? "pe-3" : "")">
                         @if (RunAuthor.Describe(run) is { } author)

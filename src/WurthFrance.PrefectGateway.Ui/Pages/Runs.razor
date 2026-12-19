@@ -9,6 +9,7 @@
 *@
 @implements IDisposable
 @inject PrefectApi Api
+@inject LiveUpdates Live
 @inject BrowserSettings Browser
 @inject NavigationManager Navigation
 
@@ -160,7 +161,7 @@
                                 </td>
                                 <td class="text-nowrap"><StateBadge Type="@run.StateType" Name="@run.StateName" /></td>
                                 <td class="text-nowrap small text-body-secondary" title="@DateTitle(run)">
-                                    @Formatting.FormatRunDate(date, DateTimeOffset.Now, Browser.TimeZone)
+                                    <RelativeTime Value="date" />
                                     @if (run.StartTime is null)
                                     {
                                         <div>prévu</div>
@@ -228,7 +229,7 @@
     public static string UrlForDeployment(string workspace, Guid deploymentId) =>
         $"{Url(workspace)}?flow={deploymentId}&period=all";
 
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private static readonly int[] PageSizes = [5, 10, 25, 50];
     private const int DefaultPageSize = 25;
 
@@ -248,6 +249,7 @@
     private string? userId;
     private string? error;
     private readonly CancellationTokenSource disposed = new();
+    private IDisposable? refresher;
 
     // Critères (reflétés dans l'URL).
     private string search = "";
@@ -309,7 +311,7 @@
         }
     }
 
-    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshRunsAsync));
 
     private string? Meta() => runs is null ? null : $"{runs.Count} exécution{(runs.Count > 1 ? "s" : "")}";
 
@@ -469,27 +471,18 @@
         }
     }
 
-    private async Task RefreshPeriodicallyAsync()
+    /// <summary>Rafraîchissement : la page de runs courante, sans message d'erreur (on garde l'affichage).</summary>
+    private async Task RefreshRunsAsync()
     {
-        using var timer = new PeriodicTimer(RefreshInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(disposed.Token))
-            {
-                await InvokeAsync(async () =>
-                {
-                    if (runs is null)
-                        return;
-                    await LoadRunsAsync(quiet: true);
-                    StateHasChanged();
-                });
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // page fermée
-        }
+        if (runs is null)
+            return;
+        await LoadRunsAsync(quiet: true);
+        StateHasChanged();
     }
 
-    public void Dispose() => disposed.Cancel();
+    public void Dispose()
+    {
+        refresher?.Dispose();
+        disposed.Cancel();
+    }
 }

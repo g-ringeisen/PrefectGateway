@@ -29,6 +29,7 @@ public static class GatewayUi
         services.AddScoped<PrefectApi>();
         services.AddScoped<BrowserSettings>();
         services.AddScoped<ToastService>();
+        services.AddScoped<LiveUpdates>();
         return services;
     }
 

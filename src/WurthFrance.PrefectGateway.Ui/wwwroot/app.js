@@ -1,5 +1,5 @@
 // Seul JavaScript de l'interface (hors reconnect.js) : préférences stockées dans le navigateur (thème, menu réduit), fuseau
-// horaire, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
+// horaire, visibilité de l'onglet, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
 // Appelé depuis C# par Services/BrowserSettings.cs.
 (() => {
   const THEME_KEY = "pg-theme";
@@ -48,6 +48,14 @@
     setSidebarCollapsed: (collapsed) => write(SIDEBAR_KEY, collapsed ? "1" : "0"),
     scrollToEnd: (element) => {
       if (element) element.scrollTop = element.scrollHeight;
+    },
+    // Visibilité de l'onglet, signalée à .NET (Services/LiveUpdates.cs) : rafraîchissements suspendus quand il est
+    // caché, relancés aussitôt quand on y revient.
+    watchVisibility: (dotnet) => {
+      const send = () =>
+        dotnet.invokeMethodAsync("OnVisibilityChanged", document.visibilityState === "visible").catch(() => {});
+      document.addEventListener("visibilitychange", send);
+      send();
     },
     download: (fileName, text) => {
       const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));

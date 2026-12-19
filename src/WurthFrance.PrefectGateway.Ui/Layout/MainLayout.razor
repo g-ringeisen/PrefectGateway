@@ -5,6 +5,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject BrowserSettings Settings
+@inject LiveUpdates Live
 @inject PrefectApi Api
 @inject NavigationManager Navigation
 
@@ -115,6 +116,7 @@ else
         if (firstRender && user is not null)
         {
             await Settings.LoadAsync();
+            await Live.StartAsync();
             StateHasChanged();
         }
     }

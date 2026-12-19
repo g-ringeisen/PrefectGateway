@@ -9,6 +9,7 @@
 *@
 @implements IDisposable
 @inject PrefectApi Api
+@inject LiveUpdates Live
 @inject BrowserSettings Browser
 @inject ToastService Toasts
 @inject NavigationManager Navigation
@@ -312,6 +313,7 @@ else
 
     private ElementReference logView;
     private readonly CancellationTokenSource disposed = new();
+    private IDisposable? refresher;
 
     private bool IsFinal => RunLogs.IsFinal(run?.StateType);
     private bool CanRetry => canRun && IsFinal;
@@ -364,7 +366,7 @@ else
         }
     }
 
-    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshAsync));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -372,20 +374,6 @@ else
         {
             scrollToEnd = false;
             await Browser.ScrollToEndAsync(logView);
-        }
-    }
-
-    private async Task RefreshPeriodicallyAsync()
-    {
-        using var timer = new PeriodicTimer(RefreshInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(disposed.Token))
-                await InvokeAsync(RefreshAsync);
-        }
-        catch (OperationCanceledException)
-        {
-            // page fermée
         }
     }
 
@@ -487,5 +475,9 @@ else
         _ => value.ToJsonString(),
     };
 
-    public void Dispose() => disposed.Cancel();
+    public void Dispose()
+    {
+        refresher?.Dispose();
+        disposed.Cancel();
+    }
 }

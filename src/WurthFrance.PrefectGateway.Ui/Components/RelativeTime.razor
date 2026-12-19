@@ -1,0 +1,36 @@
+@*
+    Date relative (« il y a 5 secondes ») qui défile d'elle-même, comme dans l'interface Prefect :
+    recalculée chaque seconde (LiveUpdates.Ticked), réaffichée seulement si le texte a changé.
+    Le texte seul : l'infobulle avec la date complète reste sur l'élément parent.
+*@
+@implements IDisposable
+@inject LiveUpdates Live
+@inject BrowserSettings Browser
+
+@text
+
+@code {
+    [Parameter] public DateTimeOffset? Value { get; set; }
+
+    private string text = "";
+
+    protected override void OnInitialized() => Live.Ticked += OnTick;
+
+    protected override void OnParametersSet() => text = Format();
+
+    private string Format() => Formatting.FormatRunDate(Value, DateTimeOffset.Now, Browser.TimeZone);
+
+    private void OnTick()
+    {
+        if (Format() != text)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override bool ShouldRender()
+    {
+        text = Format();
+        return true;
+    }
+
+    public void Dispose() => Live.Ticked -= OnTick;
+}

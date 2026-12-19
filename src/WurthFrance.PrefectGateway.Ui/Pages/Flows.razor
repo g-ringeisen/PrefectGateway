@@ -11,6 +11,7 @@
 *@
 @implements IDisposable
 @inject PrefectApi Api
+@inject LiveUpdates Live
 @inject BrowserSettings Browser
 @inject NavigationManager Navigation
 
@@ -122,7 +123,7 @@
                                     @if (run is not null)
                                     {
                                         <div class="small text-body-secondary mt-1" title="@Formatting.FormatFullDate(runDate, Browser.TimeZone)">
-                                            @Formatting.FormatRunDate(runDate, DateTimeOffset.Now, Browser.TimeZone)
+                                            <RelativeTime Value="runDate" />
                                         </div>
                                     }
                                 }
@@ -184,7 +185,7 @@
     [SupplyParameterFromQuery(Name = "page")] public int? QueryPage { get; set; }
     [SupplyParameterFromQuery(Name = "size")] public int? QuerySize { get; set; }
 
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private static readonly int[] PageSizes = [5, 10, 25, 50];
     private const int DefaultPageSize = 25;
     private const string DefaultSort = "name";
@@ -208,6 +209,7 @@
     private string? error;
     private (Deployment Deployment, string FlowName)? launching;
     private readonly CancellationTokenSource disposed = new();
+    private IDisposable? refresher;
 
     // Critères (reflétés dans l'URL).
     private string search = "";
@@ -267,7 +269,7 @@
         }
     }
 
-    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshPageDataAsync));
 
     private string? Meta()
     {
@@ -426,21 +428,6 @@
         }
     }
 
-    /// <summary>Rafraîchit la liste, puis activité et artefacts de la page affichée, tant qu'elle est ouverte.</summary>
-    private async Task RefreshPeriodicallyAsync()
-    {
-        using var timer = new PeriodicTimer(RefreshInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(disposed.Token))
-                await InvokeAsync(RefreshPageDataAsync);
-        }
-        catch (OperationCanceledException)
-        {
-            // page fermée
-        }
-    }
-
     private async Task RefreshPageDataAsync()
     {
         if (deployments is null || pageRows.Count == 0)
@@ -460,5 +447,9 @@
         }
     }
 
-    public void Dispose() => disposed.Cancel();
+    public void Dispose()
+    {
+        refresher?.Dispose();
+        disposed.Cancel();
+    }
 }
