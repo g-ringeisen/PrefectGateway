@@ -1,0 +1,55 @@
+@inject BrowserSettings Settings
+@inject GatewayUiOptions Options
+
+<Dropdown ButtonClass="avatar" Label="@($"Menu de {User.DisplayName}")" AlignEnd="true">
+    <Trigger>@Initials(User.DisplayName)</Trigger>
+    <ChildContent>
+        <div class="menu-label">
+            <div class="strong">@User.DisplayName</div>
+            <div class="muted small truncate">@User.Id</div>
+            @if (User.Groups.Count > 0)
+            {
+                <div class="muted small truncate">Groupes : @string.Join(", ", User.Groups)</div>
+            }
+        </div>
+        <div class="menu-separator"></div>
+        <div class="menu-label muted small">Thème</div>
+        @foreach (var (theme, label, icon) in Themes)
+        {
+            <button type="button" class="menu-item" role="menuitemradio" aria-checked="@(Settings.Theme == theme)"
+                    @onclick="() => Settings.SetThemeAsync(theme)">
+                <Icon Name="@icon" /> @label
+                @if (Settings.Theme == theme)
+                {
+                    <Icon Name="check" Class="menu-check" />
+                }
+            </button>
+        }
+        @if (Options.LogoutUrl is not null)
+        {
+            <div class="menu-separator"></div>
+            @* Envoi de formulaire classique (pas intercepté par Blazor) : la gateway efface le cookie puis redirige. *@
+            <form method="post" action="@Options.LogoutUrl">
+                <button type="submit" class="menu-item" role="menuitem"><Icon Name="log-out" /> Se déconnecter</button>
+            </form>
+        }
+    </ChildContent>
+</Dropdown>
+
+@code {
+    [Parameter, EditorRequired] public GatewayUser User { get; set; } = default!;
+
+    private static readonly (ThemePreference Theme, string Label, string Icon)[] Themes =
+    [
+        (ThemePreference.Light, "Clair", "sun"),
+        (ThemePreference.Dark, "Sombre", "moon"),
+        (ThemePreference.System, "Système", "monitor"),
+    ];
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
+        var initials = parts.Length == 0 ? "?" : $"{parts[0][0]}{(parts.Length > 1 ? parts[1][0] : "")}";
+        return initials.ToUpperInvariant();
+    }
+}

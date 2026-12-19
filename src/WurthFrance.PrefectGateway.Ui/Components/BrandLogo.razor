@@ -1,0 +1,14 @@
+@*
+    Logo d'entreprise servi depuis /brand (fichiers non versionnés, licence réservée au groupe Würth).
+    Absent : rien n'est affiché, le nom de l'application reste visible à côté.
+*@
+@if (!missing)
+{
+    <img src="/brand/logo.svg" alt="Würth" class="brand-logo logo-light" @onerror="() => missing = true" />
+    <img src="/brand/logo-neg.svg" alt="Würth" class="brand-logo logo-dark" @onerror="() => missing = true" />
+    <span class="brand-separator" aria-hidden="true"></span>
+}
+
+@code {
+    private bool missing;
+}

@@ -6,6 +6,7 @@
     <Project Path="src/WurthFrance.PrefectGateway.Core/WurthFrance.PrefectGateway.Core.csproj" />
     <Project Path="src/WurthFrance.PrefectGateway.Host/WurthFrance.PrefectGateway.Host.csproj" />
     <Project Path="src/WurthFrance.PrefectGateway.Infrastructure/WurthFrance.PrefectGateway.Infrastructure.csproj" />
+    <Project Path="src/WurthFrance.PrefectGateway.Ui/WurthFrance.PrefectGateway.Ui.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/local-prefect.runsettings" />

@@ -1,0 +1,195 @@
+@page "/w/{Workspace}/deployments"
+@* Liste des déploiements visibles, avec l'état de leur dernier run (rafraîchi toutes les 15 s). *@
+@implements IDisposable
+@inject PrefectApi Api
+@inject BrowserSettings Browser
+
+<PageTitle>Déploiements · PrefectGateway</PageTitle>
+
+<PageHeader Title="Déploiements" Meta="@(deployments is null ? null : $"{deployments.Count} visible{(deployments.Count > 1 ? "s" : "")}")">
+    <Actions>
+        <label class="search">
+            <span class="sr-only">Filtrer les déploiements</span>
+            <Icon Name="search" Class="search-icon" />
+            <input type="search" placeholder="Nom ou tag" @bind="filter" @bind:event="oninput" />
+        </label>
+    </Actions>
+</PageHeader>
+
+@if (error is not null)
+{
+    <ErrorMessage Message="@error" />
+}
+else if (deployments is null)
+{
+    <Loading />
+}
+else if (deployments.Count == 0)
+{
+    <div class="empty-state">
+        <p class="strong">Aucun déploiement accessible</p>
+        <p class="muted">Vos droits ne couvrent aucun déploiement de ce workspace. Demandez l'accès à un administrateur Prefect.</p>
+    </div>
+}
+else
+{
+    var rows = Rows().ToList();
+    <div class="table-card">
+        <table>
+            <thead>
+                <tr>
+                    <th>Flux / déploiement</th>
+                    <th>Planification</th>
+                    <th>Dernier run</th>
+                    <th><span class="sr-only">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var (deployment, flowName) in rows)
+                {
+                    var run = latestRuns.GetValueOrDefault(deployment.Id);
+                    var runDate = run?.StartTime ?? run?.ExpectedStartTime;
+                    <tr @key="deployment.Id">
+                        <td>
+                            <div><span class="strong">@flowName</span><span class="muted"> / </span>@deployment.Name</div>
+                            @if (deployment.Tags is { Count: > 0 } tags)
+                            {
+                                <div class="tags">
+                                    @foreach (var tag in tags)
+                                    {
+                                        <span class="tag">@tag</span>
+                                    }
+                                </div>
+                            }
+                        </td>
+                        <td class="muted">
+                            @Formatting.DescribeSchedules(deployment.Schedules)
+                            @if (deployment.Paused)
+                            {
+                                <span class="small"> (en pause)</span>
+                            }
+                        </td>
+                        <td class="nowrap">
+                            <StateBadge Type="@run?.StateType" Name="@run?.StateName" />
+                            @if (run is not null)
+                            {
+                                <span class="muted small run-date" title="@Formatting.FormatFullDate(runDate, Browser.TimeZone)">
+                                    @Formatting.FormatRunDate(runDate, DateTimeOffset.Now, Browser.TimeZone)
+                                </span>
+                            }
+                        </td>
+                        <td class="actions">
+                            @if (runnable.Contains(deployment.Id))
+                            {
+                                <button type="button" class="button button-outline button-small"
+                                        @onclick="() => launching = (deployment, flowName)">
+                                    <Icon Name="play" /> Lancer
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (rows.Count == 0)
+                {
+                    <tr>
+                        <td colspan="4" class="muted center">Aucun déploiement ne correspond à « @filter ».</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (launching is { } launch)
+{
+    <LaunchDialog Workspace="@Workspace" Deployment="launch.Deployment" FlowName="@launch.FlowName"
+                  OnClose="() => launching = null" OnLaunched="RefreshRunsAsync" />
+}
+
+@code {
+    [Parameter] public string Workspace { get; set; } = "";
+
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+
+    private string? loadedWorkspace;
+    private List<Deployment>? deployments;
+    private Dictionary<Guid, string> flowNames = [];
+    private Dictionary<Guid, FlowRun> latestRuns = [];
+    private IReadOnlySet<Guid> runnable = new HashSet<Guid>();
+    private string filter = "";
+    private string? error;
+    private (Deployment Deployment, string FlowName)? launching;
+    private readonly CancellationTokenSource disposed = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Changement de workspace : même composant, nouvelles données.
+        if (Workspace == loadedWorkspace)
+            return;
+        loadedWorkspace = Workspace;
+        deployments = null;
+        error = null;
+        launching = null;
+
+        try
+        {
+            var list = await Api.GetDeploymentsAsync(Workspace);
+            var flows = await Api.GetFlowsAsync(Workspace, list.Select(d => d.FlowId));
+            flowNames = flows.ToDictionary(f => f.Id, f => f.Name);
+            runnable = await Api.GetRunnableDeploymentsAsync(Workspace);
+            latestRuns = await Api.GetLatestRunsAsync(Workspace, list.Select(d => d.Id));
+            deployments = list;
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.Describe(ex);
+        }
+    }
+
+    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+
+    /// <summary>Rafraîchit l'état des derniers runs tant que la page est ouverte.</summary>
+    private async Task RefreshPeriodicallyAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposed.Token))
+                await InvokeAsync(RefreshRunsAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // page fermée
+        }
+    }
+
+    private async Task RefreshRunsAsync()
+    {
+        if (deployments is null)
+            return;
+        try
+        {
+            latestRuns = await Api.GetLatestRunsAsync(Workspace, deployments.Select(d => d.Id), disposed.Token);
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Erreur passagère : on garde l'affichage précédent, le prochain rafraîchissement réessaiera.
+        }
+    }
+
+    /// <summary>Lignes affichées : filtrées par nom ou tag, triées par flux puis déploiement.</summary>
+    private IEnumerable<(Deployment Deployment, string FlowName)> Rows()
+    {
+        var needle = filter.Trim();
+        return deployments!
+            .Select(d => (Deployment: d, FlowName: flowNames.GetValueOrDefault(d.FlowId, "…")))
+            .Where(row => needle.Length == 0
+                          || $"{row.FlowName}/{row.Deployment.Name}".Contains(needle, StringComparison.OrdinalIgnoreCase)
+                          || (row.Deployment.Tags ?? []).Any(t => t.Contains(needle, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(row => row.FlowName, StringComparer.CurrentCulture)
+            .ThenBy(row => row.Deployment.Name, StringComparer.CurrentCulture);
+    }
+
+    public void Dispose() => disposed.Cancel();
+}

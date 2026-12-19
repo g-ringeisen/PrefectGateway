@@ -1,0 +1,41 @@
+@* Sélecteur de workspace (charte : masqué s'il n'y en a qu'un). *@
+@inject NavigationManager Navigation
+
+@if (CurrentWorkspace is not null)
+{
+    @if (Workspaces.Count == 1)
+    {
+        <span class="muted hide-small">@CurrentWorkspace.Name</span>
+    }
+    else
+    {
+        <Dropdown Label="Changer de workspace">
+            <Trigger>@CurrentWorkspace.Name <Icon Name="chevron-down" /></Trigger>
+            <ChildContent>
+                <div class="menu-label muted small">Workspace</div>
+                @foreach (var workspace in Workspaces)
+                {
+                    <button type="button" class="menu-item" role="menuitemradio" aria-checked="@(workspace.Id == Current)"
+                            @onclick="() => Navigation.NavigateTo(DeploymentsUrl(workspace.Id))">
+                        @workspace.Name
+                        @if (workspace.Id == Current)
+                        {
+                            <Icon Name="check" Class="menu-check" />
+                        }
+                    </button>
+                }
+            </ChildContent>
+        </Dropdown>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WorkspaceSummary> Workspaces { get; set; } = [];
+
+    /// <summary>Identifiant du workspace affiché (depuis l'URL).</summary>
+    [Parameter] public string? Current { get; set; }
+
+    private WorkspaceSummary? CurrentWorkspace => Workspaces.FirstOrDefault(w => w.Id == Current);
+
+    public static string DeploymentsUrl(string workspaceId) => $"w/{Uri.EscapeDataString(workspaceId)}/deployments";
+}

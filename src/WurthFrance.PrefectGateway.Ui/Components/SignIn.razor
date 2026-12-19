@@ -1,0 +1,27 @@
+@* Écran affiché quand l'utilisateur n'est pas authentifié. *@
+@inject GatewayUiOptions Options
+@inject NavigationManager Navigation
+
+<div class="sign-in">
+    <div class="sign-in-card">
+        <h1>PrefectGateway</h1>
+        @if (Options.LoginUrl is not null)
+        {
+            <p class="muted">Connectez-vous avec votre compte d'entreprise pour continuer.</p>
+            <a class="button button-primary button-block" href="@LoginHref">
+                <Icon Name="log-in" /> Se connecter
+            </a>
+        }
+        else
+        {
+            <p class="muted">
+                La connexion par compte d'entreprise n'est pas configurée sur cette gateway. Seul l'accès par clé API est possible.
+            </p>
+        }
+    </div>
+</div>
+
+@code {
+    private string LoginHref =>
+        $"{Options.LoginUrl}?returnUrl={Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri))}";
+}

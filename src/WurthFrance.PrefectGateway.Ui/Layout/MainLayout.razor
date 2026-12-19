@@ -1,0 +1,134 @@
+@*
+    Coque de l'application (charte : barre supérieure, menu latéral réductible, contenu).
+    Sous 960 px le menu latéral devient un tiroir.
+*@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject BrowserSettings Settings
+@inject PrefectApi Api
+@inject NavigationManager Navigation
+
+@if (user is null)
+{
+    <SignIn />
+}
+else if (!Settings.IsLoaded || workspaces is null)
+{
+    @if (error is not null)
+    {
+        <div class="page-padding"><ErrorMessage Message="@error" /></div>
+    }
+    else
+    {
+        <Loading />
+    }
+}
+else
+{
+    <div class="shell">
+        <header class="topbar">
+            <button type="button" class="icon-button drawer-toggle" aria-label="Ouvrir le menu" @onclick="() => drawerOpen = true">
+                <Icon Name="menu" />
+            </button>
+            <a href="" class="brand">
+                <BrandLogo />
+                <span class="strong">PrefectGateway</span>
+            </a>
+            <WorkspaceSwitcher Workspaces="workspaces" Current="currentWorkspace" />
+            <div class="spacer"></div>
+            <UserMenu User="user" />
+        </header>
+
+        <div class="shell-body">
+            <aside class="sidebar @(Settings.SidebarCollapsed ? "collapsed" : "")">
+                <SideNav Workspace="@currentWorkspace" Collapsed="Settings.SidebarCollapsed" />
+                <div class="sidebar-footer">
+                    <button type="button" class="button button-ghost button-small sidebar-toggle"
+                            aria-label="@(Settings.SidebarCollapsed ? "Déplier le menu" : "Réduire le menu")"
+                            @onclick="() => Settings.SetSidebarCollapsedAsync(!Settings.SidebarCollapsed)">
+                        <Icon Name="@(Settings.SidebarCollapsed ? "chevrons-right" : "chevrons-left")" />
+                        @if (!Settings.SidebarCollapsed)
+                        {
+                            <span>Réduire</span>
+                        }
+                    </button>
+                </div>
+            </aside>
+
+            @if (drawerOpen)
+            {
+                <div class="drawer" @onkeydown="@(e => { if (e.Key == "Escape") drawerOpen = false; })">
+                    <button type="button" class="drawer-backdrop" aria-label="Fermer le menu" @onclick="() => drawerOpen = false"></button>
+                    <aside class="drawer-panel" aria-label="Menu">
+                        <div class="drawer-header">
+                            <span class="strong">PrefectGateway</span>
+                            <button type="button" class="icon-button" aria-label="Fermer le menu" @onclick="() => drawerOpen = false">
+                                <Icon Name="x" />
+                            </button>
+                        </div>
+                        <SideNav Workspace="@currentWorkspace" OnNavigate="() => drawerOpen = false" />
+                    </aside>
+                </div>
+            }
+
+            <main class="content">
+                <div class="content-inner">@Body</div>
+            </main>
+        </div>
+    </div>
+    <Toaster />
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
+    private GatewayUser? user;
+    private IReadOnlyList<WorkspaceSummary>? workspaces;
+    private string? currentWorkspace;
+    private string? error;
+    private bool drawerOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        currentWorkspace = WorkspaceFromUrl();
+
+        user = GatewayUser.FromPrincipal((await AuthenticationState).User);
+        if (user is null)
+            return;
+        try
+        {
+            workspaces = await Api.GetWorkspacesAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.Describe(ex);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Le fuseau horaire et les préférences sont dans le navigateur : lisibles seulement après le premier rendu.
+        if (firstRender && user is not null)
+        {
+            await Settings.LoadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentWorkspace = WorkspaceFromUrl();
+        drawerOpen = false;
+        StateHasChanged();
+    }
+
+    /// <summary>Workspace de l'URL courante (/w/{workspace}/...), null ailleurs.</summary>
+    private string? WorkspaceFromUrl()
+    {
+        var segments = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Split('/');
+        return segments is ["w", { Length: > 0 } workspace, ..] ? Uri.UnescapeDataString(workspace) : null;
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

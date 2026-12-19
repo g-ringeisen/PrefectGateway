@@ -4,8 +4,7 @@ Portail entre les utilisateurs finaux et des serveurs Prefect 3 réservés aux a
 (protégés par `PREFECT_SERVER_API_AUTH_STRING`).
 
 La gateway expose une **API compatible Prefect en liste blanche** : chaque route autorisée est
-déclarée dans un catalogue, toute autre route est refusée. Elle sert à la fois l'interface web
-(à venir) et le client Python `prefect` :
+déclarée dans un catalogue, toute autre route est refusée. Elle sert le client Python `prefect` :
 
 ```
 PREFECT_API_URL=https://<gateway>/api/workspaces/<workspace>
@@ -14,14 +13,30 @@ PREFECT_API_KEY=pgw_...        # clé personnelle émise par la gateway
 
 > Ne pas définir `PREFECT_API_AUTH_STRING` côté utilisateur : le client le préfère à la clé.
 
+Elle offre aussi une **interface web** (Blazor Server, 100 % .NET) pour lancer et suivre les flux.
+
+## Architecture : une garde, deux entrées
+
+```
+client Python ──► /api/workspaces/{ws}/…  ──► GatewayProxyHandler (YARP, proxy fidèle) ─┐
+                                                                                        ├─► PrefectRequestGuard ─► Prefect
+interface web ──► composants Blazor ──► PrefectApi ──► GuardedPrefectClient (en mémoire) ┘     (Core/Guard)
+```
+
+Toute décision d'accès (workspace, catalogue des routes, portée, réécriture des filtres,
+vérification des réponses) est prise par `PrefectRequestGuard`, dans `Core`. Le proxy et
+l'interface n'en sont que deux entrées : l'interface ne voit et ne fait que ce que le client
+Python verrait et ferait avec les mêmes droits, et les deux chemins sont audités de la même façon.
+
 ## Structure
 
 | Projet | Rôle |
 |---|---|
-| `src/WurthFrance.PrefectGateway.Core` | Modèles, catalogue de routes, format des clés, interfaces (sans dépendance web) |
-| `src/WurthFrance.PrefectGateway.Infrastructure` | Implémentations : configuration, audit |
-| `src/WurthFrance.PrefectGateway.Host` | ASP.NET Core : authentification, pipeline, transfert YARP |
-| `tests/…UnitTests` | Catalogue, clés, règles d'accès, validation de configuration |
+| `src/WurthFrance.PrefectGateway.Core` | Modèles, catalogue de routes, **garde** (`Guard/`), format des clés, interfaces (sans dépendance web) |
+| `src/WurthFrance.PrefectGateway.Infrastructure` | Implémentations : configuration, audit, appels à Prefect (`GuardedPrefectClient` pour l'interface) |
+| `src/WurthFrance.PrefectGateway.Ui` | Interface web Blazor : pages, composants, styles (`wwwroot/app.css`) |
+| `src/WurthFrance.PrefectGateway.Host` | ASP.NET Core : authentification, proxy YARP, hébergement de l'interface |
+| `tests/…UnitTests` | Catalogue, clés, règles d'accès, validation de configuration, formulaire de lancement, formats |
 | `tests/…IntegrationTests` | Gateway en mémoire contre un vrai serveur Prefect |
 
 ## Pipeline d'une requête
@@ -140,7 +155,13 @@ Visual Studio 2026 (18.x) ouvre `PrefectGateway.slnx` directement.
      "Gateway:ApiKeys:0:Hash": "<empreinte donnée par generate-api-key>"
    }
    ```
-4. F5 avec le profil `http` (http://localhost:5296).
+4. F5 avec le profil `http`, puis ouvrir http://localhost:5296 : c'est l'interface web.
+   En développement, sans OIDC, elle est ouverte sous l'utilisateur fictif défini dans
+   `appsettings.Development.json` (`Authentication:DevelopmentUser`, refusé hors Development).
+   Pour vous voir avec vos propres droits, mettez votre identifiant dans les secrets :
+   `"Authentication:DevelopmentUser:UserId": "<vous>"`.
+   Attention : les tableaux de configuration (`Grants`) fusionnent **par index** entre
+   `appsettings.*.json` et les secrets ; un `Grants:1` dans les secrets remplace celui du fichier.
 5. Ouvrir `PrefectGateway.http` dans le projet Host, choisir l'environnement `dev` et mettre
    la clé en clair dans `http-client.env.json.user` (ignoré par git) :
    `{ "dev": { "apiKey": "pgw_..." } }`. Chaque requête indique le résultat attendu.

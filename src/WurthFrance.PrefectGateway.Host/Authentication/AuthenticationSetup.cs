@@ -36,20 +36,37 @@ public static class AuthenticationSetup
     /// <summary>Header exigé sur les requêtes modifiantes authentifiées par cookie (protection CSRF).</summary>
     public const string CsrfHeaderName = "X-PrefectGateway-Request";
 
-    public static IServiceCollection AddGatewayAuthentication(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddGatewayAuthentication(
+        this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var oidc = configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
         services.AddSingleton(oidc);
+
+        var developmentUser = configuration.GetSection(DevelopmentUserOptions.SectionName).Get<DevelopmentUserOptions>()
+                              ?? new DevelopmentUserOptions();
+        if (developmentUser.IsEnabled && !environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                $"{DevelopmentUserOptions.SectionName} n'est permis qu'en environnement Development.");
+        }
+        services.AddSingleton(developmentUser);
 
         var builder = services.AddAuthentication(GatewayScheme)
             .AddPolicyScheme(GatewayScheme, "Cookie OIDC ou clé API", options =>
             {
                 options.ForwardDefaultSelector = context =>
-                    context.Request.Headers.Authorization.Count > 0 || !oidc.IsEnabled
-                        ? ApiKeyAuthenticationHandler.SchemeName
-                        : CookieAuthenticationDefaults.AuthenticationScheme;
+                    context.Request.Headers.Authorization.Count > 0 ? ApiKeyAuthenticationHandler.SchemeName
+                    : oidc.IsEnabled ? CookieAuthenticationDefaults.AuthenticationScheme
+                    : developmentUser.IsEnabled ? DevelopmentUserAuthenticationHandler.SchemeName
+                    : ApiKeyAuthenticationHandler.SchemeName;
             })
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, _ => { });
+
+        if (developmentUser.IsEnabled)
+        {
+            builder.AddScheme<AuthenticationSchemeOptions, DevelopmentUserAuthenticationHandler>(
+                DevelopmentUserAuthenticationHandler.SchemeName, _ => { });
+        }
 
         if (oidc.IsEnabled)
         {

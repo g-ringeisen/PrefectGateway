@@ -1,24 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using WurthFrance.PrefectGateway.Core.Guard;
 using WurthFrance.PrefectGateway.Core.Workspaces;
 using WurthFrance.PrefectGateway.Host.Http;
 using Yarp.ReverseProxy.Forwarder;
 
 namespace WurthFrance.PrefectGateway.Host.Proxy;
-
-/// <summary>Résultat de l'inspection d'une réponse Prefect avant de la renvoyer.</summary>
-public enum ResponseVerdict
-{
-    Allow,
-    /// <summary>Objet hors de portée : remplacé par un 404.</summary>
-    Deny,
-    /// <summary>Vérification impossible (Prefect injoignable…) : refus par défaut, 502.</summary>
-    Unavailable,
-}
-
-/// <summary>Inspecte le corps (JSON) d'une réponse Prefect réussie.</summary>
-public delegate ValueTask<ResponseVerdict> ResponseInspector(byte[] body, CancellationToken cancellationToken);
 
 /// <summary>
 /// Prépare la requête envoyée à Prefect :

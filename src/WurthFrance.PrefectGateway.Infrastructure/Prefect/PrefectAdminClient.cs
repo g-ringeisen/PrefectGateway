@@ -127,6 +127,3 @@ public sealed class PrefectAdminClient(IHttpClientFactory httpClientFactory) : I
         [property: JsonPropertyName("id")] Guid Id,
         [property: JsonPropertyName("deployment_id")] Guid? DeploymentId);
 }
-
-/// <summary>Échec d'un appel admin vers Prefect : la gateway ne peut pas décider, elle refuse (502).</summary>
-public sealed class PrefectAdminException(string message, Exception? inner = null) : Exception(message, inner);

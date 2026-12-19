@@ -1,0 +1,122 @@
+@* Dialogue de lancement d'un déploiement : paramètres générés à partir de son schéma, maintenant ou plus tard. *@
+@inject PrefectApi Api
+@inject BrowserSettings Browser
+@inject ToastService Toasts
+
+<div class="dialog-overlay" @onkeydown="OnKeyDown">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="launch-title">
+        <form class="dialog-form" @onsubmit="SubmitAsync" novalidate>
+            <div class="dialog-header">
+                <h2 id="launch-title">Lancer @FlowName / @Deployment.Name</h2>
+                @if (!string.IsNullOrEmpty(Deployment.Description))
+                {
+                    <p class="muted">@Deployment.Description</p>
+                }
+            </div>
+
+            <div class="dialog-body">
+                @if (fields.Count == 0)
+                {
+                    <p class="muted">Ce flux n'a pas de paramètre.</p>
+                }
+                @foreach (var field in fields)
+                {
+                    <ParameterInput Field="field" @key="field.Name" />
+                }
+
+                <fieldset class="when">
+                    <legend class="sr-only">Quand lancer</legend>
+                    <div class="row">
+                        <label class="inline"><input type="radio" name="when" checked="@(!later)" @onchange="() => later = false" /> Maintenant</label>
+                        <label class="inline"><input type="radio" name="when" checked="@later" @onchange="() => later = true" /> Plus tard</label>
+                    </div>
+                    @if (later)
+                    {
+                        <input type="datetime-local" class="input" aria-label="Date et heure du lancement"
+                               aria-invalid="@(whenError is not null)" @bind="scheduledAt" />
+                        @if (whenError is not null)
+                        {
+                            <p class="field-error">@whenError</p>
+                        }
+                    }
+                </fieldset>
+
+                @if (launchError is not null)
+                {
+                    <div class="alert alert-error" role="alert">@launchError</div>
+                }
+            </div>
+
+            <div class="dialog-footer">
+                <button type="button" class="button button-outline" disabled="@pending" @onclick="OnClose">Annuler</button>
+                <button type="submit" class="button button-primary" disabled="@pending">
+                    <Icon Name="@(pending ? "loader" : "play")" Class="@(pending ? "spin" : null)" />
+                    @(later ? "Planifier" : "Lancer")
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+    [Parameter, EditorRequired] public Deployment Deployment { get; set; } = default!;
+    [Parameter, EditorRequired] public string FlowName { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnLaunched { get; set; }
+
+    private List<ParameterField> fields = [];
+    private bool later;
+    private DateTime? scheduledAt;
+    private string? whenError;
+    private string? launchError;
+    private bool pending;
+
+    protected override void OnInitialized() =>
+        fields = ParameterSchema.CreateFields(Deployment.ParameterOpenapiSchema, Deployment.Parameters, Browser.TimeZone);
+
+    private async Task SubmitAsync()
+    {
+        launchError = null;
+        whenError = null;
+        var parameters = ParameterSchema.ToParameters(fields, Browser.TimeZone);
+
+        DateTimeOffset? scheduledTime = null;
+        if (later)
+        {
+            if (scheduledAt is not { } local)
+            {
+                whenError = "Choisissez la date et l'heure du lancement.";
+                return;
+            }
+            // Saisie à l'heure du navigateur → instant précis.
+            var utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Browser.TimeZone);
+            scheduledTime = new DateTimeOffset(utc);
+        }
+        if (parameters is null)
+            return; // erreurs affichées sous les champs
+
+        pending = true;
+        try
+        {
+            var run = await Api.CreateFlowRunAsync(Workspace, Deployment.Id, parameters, scheduledTime);
+            Toasts.ShowSuccess(later ? "Run planifié" : "Run lancé", $"{FlowName} / {Deployment.Name} : {run.Name}");
+            await OnLaunched.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            launchError = ErrorMessages.DescribeLaunch(ex);
+        }
+        finally
+        {
+            pending = false;
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !pending)
+            await OnClose.InvokeAsync();
+    }
+}

@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using WurthFrance.PrefectGateway.Core.Access;
 using WurthFrance.PrefectGateway.Core.Auditing;
+using WurthFrance.PrefectGateway.Core.Guard;
 using WurthFrance.PrefectGateway.Core.Identity;
+using WurthFrance.PrefectGateway.Core.Routing;
 using WurthFrance.PrefectGateway.Core.Workspaces;
 using WurthFrance.PrefectGateway.Infrastructure.Access;
 using WurthFrance.PrefectGateway.Infrastructure.Auditing;
@@ -37,6 +39,21 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<PrefectAdminClient>();
         services.AddSingleton<IFlowRunOwnership>(sp => sp.GetRequiredService<PrefectAdminClient>());
         services.AddSingleton<IAccessPolicy, GrantAccessPolicy>();
+
+        // La garde, partagée par le proxy (client Python) et l'interface web.
+        services.AddSingleton(PrefectRoutes.CreateDefault());
+        services.AddSingleton<PrefectRequestGuard>();
+
+        // Appels en mémoire de l'interface web, au nom de l'utilisateur, à travers la garde.
+        services.AddHttpClient(GuardedPrefectClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(100))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.All,
+            });
+        services.AddSingleton<GuardedPrefectClient>();
 
         return services;
     }

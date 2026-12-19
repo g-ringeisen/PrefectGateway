@@ -1,0 +1,55 @@
+@* État d'un run : toujours icône + libellé + couleur (charte, « États des runs »). *@
+@if (Type is not null && States.TryGetValue(Type, out var style))
+{
+    <span class="state-badge" style="background-color: var(--pg-state-@(style.Tone)-bg); color: var(--pg-state-@(style.Tone)-fg)" data-state="@Type">
+        <Icon Name="@style.Icon" Size="14" Class="@(style.Spin ? "spin" : null)" />
+        @Label(Type, Name)
+    </span>
+}
+else
+{
+    <span class="state-badge-empty">
+        <Icon Name="circle-dashed" Size="14" />
+        Aucun run
+    </span>
+}
+
+@code {
+    /// <summary>Type d'état Prefect (StateType) : SCHEDULED, RUNNING, COMPLETED…</summary>
+    [Parameter] public string? Type { get; set; }
+
+    /// <summary>Nom de l'état (ex. « Late », variante de SCHEDULED) : sert au libellé.</summary>
+    [Parameter] public string? Name { get; set; }
+
+    private sealed record StateStyle(string Label, string Icon, string Tone, bool Spin = false);
+
+    private static readonly Dictionary<string, StateStyle> States = new()
+    {
+        ["SCHEDULED"] = new("Planifié", "clock", "scheduled"),
+        ["PENDING"] = new("En attente", "hourglass", "pending"),
+        ["RUNNING"] = new("En cours", "loader", "running", Spin: true),
+        ["COMPLETED"] = new("Terminé", "check", "completed"),
+        ["FAILED"] = new("Échec", "x", "failed"),
+        ["CRASHED"] = new("Planté", "zap", "crashed"),
+        ["CANCELLING"] = new("Annulation…", "ban", "cancelled"),
+        ["CANCELLED"] = new("Annulé", "ban", "cancelled"),
+        ["PAUSED"] = new("En pause", "pause", "paused"),
+    };
+
+    /// <summary>Noms d'état Prefect courants (variantes d'un type) et leur traduction.</summary>
+    private static readonly Dictionary<string, string> NameLabels = new()
+    {
+        ["Late"] = "En retard",
+        ["AwaitingRetry"] = "Nouvel essai prévu",
+        ["AwaitingConcurrencySlot"] = "En attente de créneau",
+        ["Retrying"] = "Nouvel essai",
+        ["Cached"] = "En cache",
+        ["Suspended"] = "Suspendu",
+        ["TimedOut"] = "Délai dépassé",
+    };
+
+    public static string Label(string type, string? name) =>
+        name is not null && NameLabels.TryGetValue(name, out var translated) ? translated
+        : States.TryGetValue(type, out var style) ? style.Label
+        : name ?? type;
+}

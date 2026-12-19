@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    Interface web de la gateway (Blazor, rendu interactif côté serveur).
+    Elle appelle Prefect en mémoire à travers la même garde que le proxy (GuardedPrefectClient).
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WurthFrance.PrefectGateway.Core\WurthFrance.PrefectGateway.Core.csproj" />
+    <ProjectReference Include="..\WurthFrance.PrefectGateway.Infrastructure\WurthFrance.PrefectGateway.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Description des planifications cron en français (licence MIT). -->
+    <PackageReference Include="CronExpressionDescriptor" Version="3.18.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WurthFrance.PrefectGateway.UnitTests" />
+  </ItemGroup>
+
+</Project>

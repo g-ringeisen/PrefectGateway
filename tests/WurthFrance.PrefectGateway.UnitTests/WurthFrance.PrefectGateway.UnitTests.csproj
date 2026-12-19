@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\WurthFrance.PrefectGateway.Core\WurthFrance.PrefectGateway.Core.csproj" />
     <ProjectReference Include="..\..\src\WurthFrance.PrefectGateway.Infrastructure\WurthFrance.PrefectGateway.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\WurthFrance.PrefectGateway.Ui\WurthFrance.PrefectGateway.Ui.csproj" />
   </ItemGroup>
 
 </Project>

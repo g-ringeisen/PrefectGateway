@@ -1,0 +1,8 @@
+<div class="alert alert-error" role="alert">
+    <Icon Name="triangle-alert" />
+    @Message
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Message { get; set; } = "";
+}

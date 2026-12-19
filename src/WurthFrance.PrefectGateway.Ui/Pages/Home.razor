@@ -1,0 +1,29 @@
+@page "/"
+@* Accueil : premier workspace accessible (charte : la liste des déploiements est l'écran d'accueil). *@
+@inject PrefectApi Api
+@inject NavigationManager Navigation
+
+<PageTitle>PrefectGateway</PageTitle>
+
+@if (noWorkspace)
+{
+    <PageHeader Title="Aucun workspace" />
+    <p class="muted">Aucun workspace ne vous est accessible pour l'instant. Demandez l'accès à un administrateur Prefect.</p>
+}
+else
+{
+    <Loading />
+}
+
+@code {
+    private bool noWorkspace;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var workspaces = await Api.GetWorkspacesAsync();
+        if (workspaces.Count > 0)
+            Navigation.NavigateTo(WorkspaceSwitcher.DeploymentsUrl(workspaces[0].Id), replace: true);
+        else
+            noWorkspace = true;
+    }
+}

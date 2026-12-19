@@ -69,3 +69,5 @@ x86/
 
 # Publish Web Output
 *.[Pp]ublish.xml
+# Fichiers de marque Würth (licence réservée au groupe) : déposés au déploiement, jamais versionnés
+src/WurthFrance.PrefectGateway.Host/brand/

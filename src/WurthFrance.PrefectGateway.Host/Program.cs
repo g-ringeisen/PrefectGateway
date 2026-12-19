@@ -3,12 +3,12 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using WurthFrance.PrefectGateway.Core.Access;
 using WurthFrance.PrefectGateway.Core.Identity;
-using WurthFrance.PrefectGateway.Core.Routing;
 using WurthFrance.PrefectGateway.Core.Workspaces;
 using WurthFrance.PrefectGateway.Host;
 using WurthFrance.PrefectGateway.Host.Authentication;
 using WurthFrance.PrefectGateway.Host.Proxy;
 using WurthFrance.PrefectGateway.Infrastructure;
+using WurthFrance.PrefectGateway.Ui;
 
 // Outil d'administration : génère une clé API et l'entrée de configuration correspondante.
 //   dotnet run --project src/WurthFrance.PrefectGateway.Host -- generate-api-key --user alice --id alice-laptop
@@ -19,17 +19,27 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddGatewayInfrastructure(builder.Configuration);
-builder.Services.AddGatewayAuthentication(builder.Configuration);
-builder.Services.AddSingleton(PrefectRoutes.CreateDefault());
+builder.Services.AddGatewayAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddHttpForwarder();
 builder.Services.AddSingleton<PrefectHttpInvoker>();
 builder.Services.AddSingleton<GatewayProxyHandler>();
 
+// Interface web (Blazor Server) : appelle Prefect en mémoire, à travers la même garde que le proxy.
+var oidcOptions = builder.Configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
+builder.Services.AddGatewayUi(ui =>
+{
+    ui.LoginUrl = oidcOptions.IsEnabled ? "/gateway/login" : null;
+    ui.LogoutUrl = oidcOptions.IsEnabled ? "/gateway/logout" : null;
+});
+
 var app = builder.Build();
 
+app.UseSecurityHeaders();
+app.UseBrandFiles();
 app.UseWebSockets();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 
 // Sonde de vie de la gateway elle-même (anonyme, ne contacte pas Prefect).
 app.MapGet("/healthz", () => Results.Text("ok"));
@@ -73,6 +83,9 @@ app.Map("/api/workspaces/{workspace}/{**path}",
         (HttpContext context, string workspace, string? path, GatewayProxyHandler handler) =>
             handler.HandleAsync(context, workspace, path))
     .RequireAuthorization();
+
+// --- Interface web : toutes les autres pages ---
+app.MapGatewayUi();
 
 app.Run();
 return 0;

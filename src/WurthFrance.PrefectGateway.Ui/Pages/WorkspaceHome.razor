@@ -1,0 +1,9 @@
+@page "/w/{Workspace}"
+@inject NavigationManager Navigation
+
+@code {
+    [Parameter] public string Workspace { get; set; } = "";
+
+    protected override void OnParametersSet() =>
+        Navigation.NavigateTo(WorkspaceSwitcher.DeploymentsUrl(Workspace), replace: true);
+}

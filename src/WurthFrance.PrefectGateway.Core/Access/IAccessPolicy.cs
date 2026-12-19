@@ -34,3 +34,9 @@ public interface IFlowRunOwnership
         IReadOnlySet<Guid> deploymentIds,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Échec d'un appel admin vers Prefect pendant la résolution des droits :
+/// la gateway ne peut pas décider, elle refuse (502).
+/// </summary>
+public sealed class PrefectAdminException(string message, Exception? inner = null) : Exception(message, inner);

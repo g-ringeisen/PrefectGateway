@@ -1,0 +1,40 @@
+<nav class="side-nav" aria-label="Navigation principale">
+    @if (Workspace is not null)
+    {
+        @foreach (var item in Items)
+        {
+            <NavLink class="nav-item" href="@($"w/{Uri.EscapeDataString(Workspace)}/{item.Path}")" Match="NavLinkMatch.Prefix"
+                     title="@(Collapsed ? item.Label : null)" @onclick="OnNavigate">
+                <Icon Name="@item.Icon" Size="18" />
+                @if (!Collapsed)
+                {
+                    <span>@item.Label</span>
+                }
+            </NavLink>
+        }
+    }
+    <div class="nav-separator"></div>
+    <NavLink class="nav-item" href="api-keys" title="@(Collapsed ? "Clés API" : null)" @onclick="OnNavigate">
+        <Icon Name="key-round" Size="18" />
+        @if (!Collapsed)
+        {
+            <span>Clés API</span>
+        }
+    </NavLink>
+</nav>
+
+@code {
+    /// <summary>Workspace affiché ; null hors d'une page de workspace.</summary>
+    [Parameter] public string? Workspace { get; set; }
+    [Parameter] public bool Collapsed { get; set; }
+    [Parameter] public EventCallback OnNavigate { get; set; }
+
+    private sealed record NavItem(string Label, string Icon, string Path);
+
+    private static readonly NavItem[] Items =
+    [
+        new("Déploiements", "rocket", "deployments"),
+        new("Runs", "list", "runs"),
+        new("Artefacts", "file-text", "artifacts"),
+    ];
+}

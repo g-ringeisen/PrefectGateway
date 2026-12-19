@@ -1,0 +1,96 @@
+@* Un champ du formulaire de lancement, selon le type du paramètre. *@
+
+@if (Field.Kind == FieldKind.Boolean)
+{
+    <div class="field">
+        <label class="inline">
+            <input type="checkbox" @bind="Field.Checked" disabled="@Field.ReadOnly" />
+            <span class="strong">@Field.Title</span>
+        </label>
+        @if (Field.Description is not null)
+        {
+            <p class="field-help indent">@Field.Description</p>
+        }
+    </div>
+}
+else
+{
+    <div class="field">
+        <label for="@id" class="field-label">
+            @Field.Title
+            @if (Field.ReadOnly)
+            {
+                <span class="muted small"> (non modifiable)</span>
+            }
+            else if (Field.Required)
+            {
+                <span class="muted" title="Obligatoire"> *</span>
+            }
+        </label>
+
+        @switch (Field.Kind)
+        {
+            case FieldKind.Enum:
+                <select id="@id" class="input" @bind="Field.Text" disabled="@Field.ReadOnly" aria-invalid="@Invalid">
+                    @if (!Field.Required || Field.Text == "")
+                    {
+                        <option value="">@(Field.Nullable ? "(aucune)" : "(par défaut)")</option>
+                    }
+                    @foreach (var option in Field.Options)
+                    {
+                        var text = ParameterField.OptionText(option);
+                        <option value="@text">@text</option>
+                    }
+                </select>
+                break;
+
+            case FieldKind.StringList:
+                <textarea id="@id" class="input" rows="3" placeholder="Une valeur par ligne"
+                          @bind="Field.Text" readonly="@Field.ReadOnly" aria-invalid="@Invalid"></textarea>
+                break;
+
+            case FieldKind.Json:
+                <textarea id="@id" class="input mono" rows="4" spellcheck="false" placeholder="Valeur JSON"
+                          @bind="Field.Text" readonly="@Field.ReadOnly" aria-invalid="@Invalid"></textarea>
+                break;
+
+            default:
+                <input id="@id" class="input" type="@InputType" inputmode="@InputMode"
+                       @bind="Field.Text" readonly="@Field.ReadOnly"
+                       disabled="@(Field.ReadOnly && Field.Kind is FieldKind.Date or FieldKind.DateTime)"
+                       aria-invalid="@Invalid" />
+                break;
+        }
+
+        @if (Field.Description is not null)
+        {
+            <p class="field-help">@Field.Description</p>
+        }
+        @if (Field.Error is not null)
+        {
+            <p class="field-error">@Field.Error</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ParameterField Field { get; set; } = default!;
+
+    private readonly string id = $"param-{Guid.NewGuid():N}";
+
+    private bool Invalid => Field.Error is not null;
+
+    private string InputType => Field.Kind switch
+    {
+        FieldKind.Date => "date",
+        FieldKind.DateTime => "datetime-local",
+        _ => "text",
+    };
+
+    private string? InputMode => Field.Kind switch
+    {
+        FieldKind.Integer => "numeric",
+        FieldKind.Number => "decimal",
+        _ => null,
+    };
+}

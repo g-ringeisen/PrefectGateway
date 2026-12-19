@@ -1,0 +1,24 @@
+@* Document HTML de l'interface. Tout le contenu est rendu de façon interactive côté serveur (Blazor Server),
+   sans pré-rendu : un seul cycle de vie par page, plus simple à suivre. *@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <title>PrefectGateway</title>
+    <link rel="icon" type="image/svg+xml" href="@Assets["_content/WurthFrance.PrefectGateway.Ui/favicon.svg"]" />
+    <link rel="stylesheet" href="@Assets["_content/WurthFrance.PrefectGateway.Ui/app.css"]" />
+    @* Chargé avant le rendu : applique le thème sans flash de thème clair. *@
+    <script src="@Assets["_content/WurthFrance.PrefectGateway.Ui/app.js"]"></script>
+    <HeadOutlet @rendermode="Interactive" />
+</head>
+<body>
+    <Routes @rendermode="Interactive" />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>
+
+@code {
+    private static readonly IComponentRenderMode Interactive = new InteractiveServerRenderMode(prerender: false);
+}
