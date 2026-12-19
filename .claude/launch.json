@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gateway",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/WurthFrance.PrefectGateway.Host",
+        "--launch-profile",
+        "http"
+      ],
+      "port": 5296
+    }
+  ]
+}
