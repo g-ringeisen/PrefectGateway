@@ -3,7 +3,7 @@
     {
         @foreach (var item in Items)
         {
-            <NavLink class="nav-link" href="@($"w/{Uri.EscapeDataString(Workspace)}/{item.Path}")" Match="NavLinkMatch.Prefix"
+            <NavLink class="nav-link" href="@($"ui/{Uri.EscapeDataString(Workspace)}/{item.Path}")" Match="NavLinkMatch.Prefix"
                      title="@(Collapsed ? item.Label : null)" @onclick="OnNavigate">
                 <Icon Name="@item.Icon" Size="18" />
                 @if (!Collapsed)
@@ -24,7 +24,7 @@
 </nav>
 
 @code {
-    /// <summary>Workspace affiché ; null hors d'une page de workspace.</summary>
+    /// <summary>Workspace des liens ; null seulement si l'utilisateur n'en a aucun.</summary>
     [Parameter] public string? Workspace { get; set; }
     [Parameter] public bool Collapsed { get; set; }
     [Parameter] public EventCallback OnNavigate { get; set; }

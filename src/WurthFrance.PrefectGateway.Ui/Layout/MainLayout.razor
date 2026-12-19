@@ -34,7 +34,7 @@ else
                 <BrandLogo />
                 <span class="fw-semibold">PrefectGateway</span>
             </a>
-            <WorkspaceSwitcher Workspaces="workspaces" Current="currentWorkspace" />
+            <WorkspaceSwitcher Workspaces="workspaces" Current="@currentWorkspace" />
             <UserMenu User="user" />
         </header>
 
@@ -82,6 +82,10 @@ else
 
     private GatewayUser? user;
     private IReadOnlyList<WorkspaceSummary>? workspaces;
+    /// <summary>
+    /// Workspace du menu et du sélecteur : celui de l'URL, sinon le dernier affiché (pages hors workspace
+    /// comme « Clés API »), sinon le premier accessible.
+    /// </summary>
     private string? currentWorkspace;
     private string? error;
     private bool drawerOpen;
@@ -97,6 +101,7 @@ else
         try
         {
             workspaces = await Api.GetWorkspacesAsync();
+            currentWorkspace ??= workspaces.FirstOrDefault()?.Id;
         }
         catch (Exception ex)
         {
@@ -116,16 +121,16 @@ else
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        currentWorkspace = WorkspaceFromUrl();
+        currentWorkspace = WorkspaceFromUrl() ?? currentWorkspace;
         drawerOpen = false;
         StateHasChanged();
     }
 
-    /// <summary>Workspace de l'URL courante (/w/{workspace}/...), null ailleurs.</summary>
+    /// <summary>Workspace de l'URL courante (/ui/{workspace}/...), null ailleurs.</summary>
     private string? WorkspaceFromUrl()
     {
         var segments = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Split('/');
-        return segments is ["w", { Length: > 0 } workspace, ..] ? Uri.UnescapeDataString(workspace) : null;
+        return segments is ["ui", { Length: > 0 } workspace, ..] ? Uri.UnescapeDataString(workspace) : null;
     }
 
     public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;

@@ -38,5 +38,5 @@
 
     private WorkspaceSummary? CurrentWorkspace => Workspaces.FirstOrDefault(w => w.Id == Current);
 
-    public static string DeploymentsUrl(string workspaceId) => $"w/{Uri.EscapeDataString(workspaceId)}/deployments";
+    public static string DeploymentsUrl(string workspaceId) => $"ui/{Uri.EscapeDataString(workspaceId)}/deployments";
 }
