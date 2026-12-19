@@ -253,6 +253,14 @@ html, body { height: 100%; }
 
 /* ---------- Page d'un flux ---------- */
 
+/* Page d'un flux : contenu à gauche sur la largeur restante, colonne de droite de largeur fixe
+   (≈ un tiers de 1440 px, réduite sur les écrans moyens) ; une seule colonne sous 992 px. */
+.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+@media (min-width: 992px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr) clamp(20rem, 33%, 28rem); }
+}
+.min-w-0 { min-width: 0; }
+
 /* Informations : libellé et valeur sur deux colonnes. */
 .info-list { display: grid; grid-template-columns: auto 1fr; gap: .375rem 1rem; }
 .info-list dt { font-weight: normal; color: var(--bs-secondary-color); }
@@ -278,3 +286,26 @@ a.artifact-icon:hover, button.artifact-icon:hover { color: var(--bs-body-color);
 /* Jauge circulaire (progression) : piste neutre, valeur dans la couleur du texte. */
 .progress-ring-track { stroke: var(--bs-border-color); }
 .progress-ring-value { stroke: var(--bs-body-color); stroke-linecap: butt; }
+
+/* ---------- Page d'un run ---------- */
+
+/* Log : par entrée, une ligne d'en-tête (niveau, heure, origine) puis le message sur toute la largeur
+   (les traces d'erreur restent lisibles) ; séparateur collant à chaque nouveau jour.
+   Hauteur bornée à l'écran pour garder la colonne de droite visible ; défilement propre au log. */
+.run-log {
+    max-height: calc(100vh - 16rem); min-height: 16rem; overflow-y: auto;
+    font-size: .8125rem;
+}
+.run-log-line { padding: .5rem 1rem; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.run-log-line:last-child { border-bottom: 0; }
+.run-log-head {
+    display: flex; align-items: center; gap: .75rem; min-width: 0; margin-bottom: .25rem;
+    font-family: var(--bs-font-monospace); font-size: .75rem; color: var(--bs-secondary-color);
+}
+.run-log-level { flex-shrink: 0; min-width: 4.75rem; font-weight: 500; }
+.run-log-message { font-family: var(--bs-font-monospace); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.run-log-day {
+    position: sticky; top: 0; z-index: 1; padding: .25rem 1rem; text-align: center;
+    font-size: .75rem; color: var(--bs-secondary-color); background: var(--pg-surface);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}

@@ -15,7 +15,7 @@ public interface IAccessPolicy
     ValueTask<bool> CanAccessWorkspaceAsync(GatewayUser user, PrefectWorkspace workspace, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Portée effective : déploiements (et flux associés) visibles, lançables, annulables.
+    /// Portée effective : déploiements (et flux associés) visibles, lançables, annulables, dont l'état peut être forcé.
     /// Peut interroger Prefect (avec cache) pour résoudre les sélecteurs (tags, noms).
     /// </summary>
     ValueTask<AccessScope> GetScopeAsync(GatewayUser user, PrefectWorkspace workspace, CancellationToken cancellationToken = default);
@@ -33,6 +33,17 @@ public interface IFlowRunOwnership
         IReadOnlyCollection<Guid> flowRunIds,
         IReadOnlySet<Guid> deploymentIds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Déploiement et type d'état courant d'un flow run, null s'il n'existe pas.</summary>
+    ValueTask<FlowRunSummary?> FindAsync(PrefectWorkspace workspace, Guid flowRunId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Ce que la garde lit d'un flow run pour décider d'un changement d'état.</summary>
+/// <param name="StateType">Type d'état Prefect courant : SCHEDULED, RUNNING, COMPLETED…</param>
+public sealed record FlowRunSummary(Guid Id, Guid? DeploymentId, string? StateType)
+{
+    /// <summary>États terminaux de Prefect : le run ne s'exécute plus.</summary>
+    public bool IsFinal => StateType is "COMPLETED" or "FAILED" or "CRASHED" or "CANCELLED";
 }
 
 /// <summary>

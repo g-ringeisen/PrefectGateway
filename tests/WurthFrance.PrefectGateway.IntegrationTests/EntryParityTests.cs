@@ -157,6 +157,34 @@ public sealed class EntryParityTests : IDisposable
         }
     }
 
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task State_changes_require_the_matching_right(string entry)
+    {
+        RequirePrefect();
+        var launched = await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsRunOnly}/create_flow_run", new { });
+        var runId = launched.Body.GetProperty("id").GetGuid();
+
+        // run-only : ni annulation ni état forcé (403) ; le retry est permis mais le run n'est pas terminé (409).
+        var cancel = await SendAsync(entry, "dave", HttpMethod.Post, $"flow_runs/{runId}/set_state", new { state = new { type = "CANCELLING" } });
+        Assert.Equal(403, cancel.StatusCode);
+        Assert.Equal("You are not allowed to cancel this flow run.", cancel.Detail);
+
+        var forced = await SendAsync(entry, "dave", HttpMethod.Post, $"flow_runs/{runId}/set_state", new { state = new { type = "COMPLETED" } });
+        Assert.Equal(403, forced.StatusCode);
+        Assert.Equal("You are not allowed to change the state of this flow run.", forced.Detail);
+
+        var retry = await SendAsync(entry, "dave", HttpMethod.Post, $"flow_runs/{runId}/set_state",
+            new { state = new { type = "SCHEDULED", name = "AwaitingRetry" }, force = true });
+        Assert.Equal(409, retry.StatusCode);
+        Assert.Equal("Only a finished flow run can be retried or have its state changed.", retry.Detail);
+
+        // Run invisible : même 404 quelle que soit l'action.
+        var hidden = await SendAsync(entry, "dave", HttpMethod.Post, $"flow_runs/{D.RunOpsHidden}/set_state", new { state = new { type = "COMPLETED" } });
+        Assert.Equal(404, hidden.StatusCode);
+        Assert.Equal("Flow run not found.", hidden.Detail);
+    }
+
     [Theory]
     [MemberData(nameof(Entries))]
     public async Task Routes_outside_the_catalog_are_refused(string entry)

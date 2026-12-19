@@ -42,8 +42,12 @@ public enum RouteHandling
     /// <summary>Pause ou reprise de la planification : droit Run sur le déploiement {id}, sans corps.</summary>
     PauseDeployment,
 
-    /// <summary>Annulation d'un run : droit Cancel sur le déploiement du run {id}, seul l'état CANCELLING est accepté.</summary>
-    CancelFlowRun,
+    /// <summary>
+    /// Changement d'état d'un run {id}, selon l'état demandé : annulation (CANCELLING, droit Cancel),
+    /// retry d'un run terminé (SCHEDULED « AwaitingRetry », droit Run) ou état forcé d'un run terminé
+    /// (COMPLETED, FAILED, CANCELLED, CRASHED, droit ChangeState). Tout autre état est refusé.
+    /// </summary>
+    SetFlowRunState,
 }
 
 /// <summary>

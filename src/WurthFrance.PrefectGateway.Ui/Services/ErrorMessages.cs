@@ -24,4 +24,12 @@ public static class ErrorMessages
         PrefectApiException { StatusCode: 400 or 409 or 422 } e => $"Prefect a refusé le lancement : {e.Message}",
         _ => Describe(error),
     };
+
+    /// <summary>Erreur d'une action sur un run (annuler, réessayer, changer l'état).</summary>
+    public static string DescribeRunAction(Exception error) => error switch
+    {
+        PrefectApiException { StatusCode: 409 } => "Le run doit être terminé pour cette action. Actualisez la page.",
+        PrefectApiException { StatusCode: 400 or 422 } e => $"Prefect a refusé l'action : {e.Message}",
+        _ => Describe(error),
+    };
 }

@@ -1,4 +1,4 @@
-@* Liste de runs d'un flux : nom, état, date (début, ou date prévue), durée, artefacts produits. *@
+@* Liste de runs d'un flux : nom (lien vers la page du run), état, date (début, ou date prévue), auteur, durée, artefacts produits. *@
 @inject BrowserSettings Browser
 
 <div class="card overflow-x-auto">
@@ -8,6 +8,7 @@
                 <th class="fw-normal text-body-secondary ps-3">Run</th>
                 <th class="fw-normal text-body-secondary">État</th>
                 <th class="fw-normal text-body-secondary">@(Upcoming ? "Prévu" : "Début")</th>
+                <th class="fw-normal text-body-secondary @(Upcoming ? "pe-3" : "")">Lancé par</th>
                 @if (!Upcoming)
                 {
                     <th class="fw-normal text-body-secondary text-end">Durée</th>
@@ -20,10 +21,23 @@
             {
                 var date = Upcoming ? run.ExpectedStartTime : run.StartTime ?? run.ExpectedStartTime;
                 <tr @key="run.Id">
-                    <td class="ps-3">@run.Name</td>
+                    <td class="ps-3"><a class="link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover" href="@Pages.RunDetail.Url(Workspace, run.Id)">@run.Name</a></td>
                     <td class="text-nowrap"><StateBadge Type="@run.StateType" Name="@run.StateName" /></td>
                     <td class="text-nowrap small text-body-secondary" title="@Formatting.FormatFullDate(date, Browser.TimeZone)">
                         @Formatting.FormatRunDate(date, DateTimeOffset.Now, Browser.TimeZone)
+                    </td>
+                    <td class="small text-body-secondary @(Upcoming ? "pe-3" : "")">
+                        @if (RunAuthor.Describe(run) is { } author)
+                        {
+                            <span class="d-inline-flex align-items-center gap-1 text-break" title="@author.Detail">
+                                <Icon Name="@AuthorIcon(author.Kind)" Size="14" />
+                                @author.Label
+                            </span>
+                        }
+                        else
+                        {
+                            <span title="Run créé directement dans Prefect, sans passer par PrefectGateway">—</span>
+                        }
                     </td>
                     @if (!Upcoming)
                     {
@@ -41,6 +55,7 @@
 </div>
 
 @code {
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
     [Parameter, EditorRequired] public IReadOnlyList<FlowRun> Runs { get; set; } = [];
 
     /// <summary>Runs planifiés : date prévue, pas de durée.</summary>
@@ -48,4 +63,11 @@
 
     /// <summary>Artefacts par run (runs passés seulement).</summary>
     [Parameter] public IReadOnlyDictionary<Guid, List<Artifact>>? Artifacts { get; set; }
+
+    private static string AuthorIcon(RunAuthor.Kind kind) => kind switch
+    {
+        RunAuthor.Kind.Schedule => "clock",
+        RunAuthor.Kind.Automation => "zap",
+        _ => "user",
+    };
 }

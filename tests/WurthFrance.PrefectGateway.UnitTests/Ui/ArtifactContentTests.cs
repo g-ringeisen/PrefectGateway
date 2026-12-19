@@ -95,4 +95,16 @@ public class ArtifactContentTests
         Assert.False(ArtifactContent.IsDisplayable(Make("result", null)));
         Assert.True(ArtifactContent.IsDisplayable(Make("progress", JsonValue.Create(50))));
     }
+
+    [Fact]
+    public void A_markdown_reduced_to_one_link_is_a_link()
+    {
+        // create_link_artifact de Prefect enregistre le lien en markdown.
+        var link = Make("markdown", JsonValue.Create("[Documentation Prefect](https://docs.prefect.io/)"));
+        Assert.Equal("link", ArtifactContent.Kind(link));
+        Assert.Equal("link", ArtifactContent.Icon(link));
+
+        Assert.Equal("markdown", ArtifactContent.Kind(Make("markdown", JsonValue.Create("# Titre\n\nVoir [la doc](https://docs.prefect.io/)."))));
+        Assert.Equal("markdown", ArtifactContent.Kind(Make("markdown", JsonValue.Create("[a](https://a.fr) et [b](https://b.fr)"))));
+    }
 }

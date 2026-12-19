@@ -81,7 +81,10 @@
     [Parameter, EditorRequired] public Deployment Deployment { get; set; } = default!;
     [Parameter, EditorRequired] public string FlowName { get; set; } = "";
     [Parameter] public EventCallback OnClose { get; set; }
-    [Parameter] public EventCallback OnLaunched { get; set; }
+    [Parameter] public EventCallback<FlowRun> OnLaunched { get; set; }
+
+    /// <summary>Valeurs initiales des paramètres (relance d'un run) ; à défaut, celles du déploiement.</summary>
+    [Parameter] public JsonObject? Parameters { get; set; }
 
     private List<ParameterField> fields = [];
     private bool later;
@@ -98,7 +101,7 @@
     }
 
     protected override void OnInitialized() =>
-        fields = ParameterSchema.CreateFields(Deployment.ParameterOpenapiSchema, Deployment.Parameters, Browser.TimeZone);
+        fields = ParameterSchema.CreateFields(Deployment.ParameterOpenapiSchema, Parameters ?? Deployment.Parameters, Browser.TimeZone);
 
     private async Task SubmitAsync()
     {
@@ -126,7 +129,7 @@
         {
             var run = await Api.CreateFlowRunAsync(Workspace, Deployment.Id, parameters, scheduledTime);
             Toasts.ShowSuccess(later ? "Run planifié" : "Run lancé", $"{Deployment.Name} : {run.Name}");
-            await OnLaunched.InvokeAsync();
+            await OnLaunched.InvokeAsync(run);
             await OnClose.InvokeAsync();
         }
         catch (Exception ex)

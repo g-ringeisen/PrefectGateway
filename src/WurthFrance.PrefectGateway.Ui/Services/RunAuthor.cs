@@ -1,0 +1,46 @@
+using WurthFrance.PrefectGateway.Core.Filtering;
+
+namespace WurthFrance.PrefectGateway.Ui.Services;
+
+/// <summary>
+/// Qui a lancé un run : l'utilisateur de la gateway (tag <c>gw-user:</c> posé par la gateway au lancement,
+/// depuis l'interface ou le client Python), sinon l'origine connue de Prefect (planification, automatisation).
+/// Un run créé directement sur Prefect, sans passer par la gateway, n'a pas d'auteur connu.
+/// </summary>
+public static class RunAuthor
+{
+    public enum Kind { User, Schedule, Automation }
+
+    /// <param name="Label">Texte affiché : identifiant de l'utilisateur, « Planification »…</param>
+    /// <param name="Detail">Infobulle : précision sur l'origine.</param>
+    public sealed record Author(Kind Kind, string Label, string Detail);
+
+    /// <summary>Auteur du run, null s'il est inconnu.</summary>
+    public static Author? Describe(FlowRun run)
+    {
+        var userTag = run.Tags?.FirstOrDefault(t =>
+            t.StartsWith(PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)
+            && t.Length > PrefectActionRewriter.UserTagPrefix.Length);
+        if (userTag is not null)
+        {
+            var user = userTag[PrefectActionRewriter.UserTagPrefix.Length..];
+            return new Author(Kind.User, user, $"Lancé via PrefectGateway par {user}");
+        }
+
+        var creator = run.CreatedBy;
+        switch (creator?.Type)
+        {
+            case "SCHEDULE":
+                return new Author(Kind.Schedule, "Planification", "Créé par la planification du flux");
+            case "AUTOMATION":
+                return new Author(Kind.Automation, "Automatisation",
+                    string.IsNullOrEmpty(creator.DisplayValue) ? "Créé par une automatisation Prefect" : $"Automatisation Prefect : {creator.DisplayValue}");
+            case "USER" when !string.IsNullOrEmpty(creator.DisplayValue):
+                return new Author(Kind.User, creator.DisplayValue, $"Lancé dans Prefect par {creator.DisplayValue}");
+        }
+
+        return run.AutoScheduled == true
+            ? new Author(Kind.Schedule, "Planification", "Créé par la planification du flux")
+            : null;
+    }
+}

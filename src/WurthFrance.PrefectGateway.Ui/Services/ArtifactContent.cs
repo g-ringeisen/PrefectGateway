@@ -113,8 +113,15 @@ public static partial class ArtifactContent
     /// </summary>
     public static bool IsDisplayable(Artifact artifact) => artifact.Type is { Length: > 0 } and not "result";
 
-    /// <summary>Icône du type d'artefact (voir Icon.razor).</summary>
-    public static string Icon(Artifact artifact) => artifact.Type switch
+    /// <summary>
+    /// Genre d'artefact affiché : son type Prefect, sauf pour les liens. Prefect enregistre un lien
+    /// (create_link_artifact) comme du markdown « [texte](url) » : un markdown réduit à un seul lien est un "link".
+    /// </summary>
+    public static string? Kind(Artifact artifact) =>
+        artifact.Type == "markdown" && Link(artifact) is not null ? "link" : artifact.Type;
+
+    /// <summary>Icône du genre d'artefact (voir Icon.razor).</summary>
+    public static string Icon(Artifact artifact) => Kind(artifact) switch
     {
         "progress" => "gauge",
         "link" => "link",
@@ -137,6 +144,7 @@ public static partial class ArtifactContent
         var other => other.ToJsonString(),
     };
 
-    [GeneratedRegex(@"^\[(.*)\]\((\S+)\)$", RegexOptions.Singleline)]
+    // Un seul lien, rien autour : « [texte](url) » (texte sans crochets, url sans espace ni parenthèse).
+    [GeneratedRegex(@"^\[([^\[\]]*)\]\(([^\s()]+)\)$")]
     private static partial Regex MarkdownLink();
 }

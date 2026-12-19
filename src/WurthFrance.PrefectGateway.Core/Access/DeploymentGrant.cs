@@ -61,6 +61,7 @@ public static class AccessScopeBuilder
         var flows = new HashSet<Guid>();
         var run = new HashSet<Guid>();
         var cancel = new HashSet<Guid>();
+        var changeState = new HashSet<Guid>();
 
         foreach (var deployment in deployments)
         {
@@ -74,15 +75,17 @@ public static class AccessScopeBuilder
             if (actions == DeploymentAction.None)
                 continue;
 
-            // Lancer ou annuler sans voir n'aurait pas de sens : Run/Cancel impliquent View.
+            // Agir sur un déploiement sans le voir n'aurait pas de sens : Run/Cancel/ChangeState impliquent View.
             view.Add(deployment.Id);
             flows.Add(deployment.FlowId);
             if (actions.HasFlag(DeploymentAction.Run))
                 run.Add(deployment.Id);
             if (actions.HasFlag(DeploymentAction.Cancel))
                 cancel.Add(deployment.Id);
+            if (actions.HasFlag(DeploymentAction.ChangeState))
+                changeState.Add(deployment.Id);
         }
 
-        return new AccessScope(view, flows, run, cancel);
+        return new AccessScope(view, flows, run, cancel, changeState);
     }
 }

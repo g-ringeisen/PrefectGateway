@@ -1,0 +1,495 @@
+@page "/ui/{Workspace}/runs/{RunId:guid}"
+@*
+    Page d'un run, sur la même mise en page que celle d'un flux :
+    - à gauche (largeur restante) : le log du run, filtrable par niveau, téléchargeable, suivi en direct tant que le run évolue ;
+    - à droite (colonne de largeur fixe) : actions, informations, paramètres, artefacts.
+      Relancer (nouveau run, droit Run), Réessayer (même run une fois terminé, droit Run),
+      Changer l'état (run terminé, droit ChangeState), Annuler (run pas encore terminé, droit Cancel).
+    Tant que le run n'est pas terminé, état, nouveaux logs et artefacts sont relus toutes les 3 s.
+*@
+@implements IDisposable
+@inject PrefectApi Api
+@inject BrowserSettings Browser
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>@(run?.Name ?? "Run") · PrefectGateway</PageTitle>
+
+<div class="page-wide">
+<nav aria-label="Fil d'Ariane">
+    <ol class="breadcrumb small mb-2">
+        <li class="breadcrumb-item"><a href="@WorkspaceSwitcher.FlowsUrl(Workspace)">Flux</a></li>
+        @if (deployment is not null)
+        {
+            <li class="breadcrumb-item"><a href="@FlowDetail.Url(Workspace, deployment.Id)">@deployment.Name</a></li>
+        }
+        <li class="breadcrumb-item active" aria-current="page">@run?.Name</li>
+    </ol>
+</nav>
+
+@if (error is not null)
+{
+    <ErrorMessage Message="@error" />
+}
+else if (run is null)
+{
+    <Loading />
+}
+else
+{
+    <PageHeader Title="@run.Name" Meta="@HeaderMeta">
+        <Status><StateBadge Type="@run.StateType" Name="@run.StateName" /></Status>
+    </PageHeader>
+
+    <div class="detail-layout">
+        <section class="card min-w-0 align-self-start w-100" aria-labelledby="log-title">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <h2 id="log-title" class="fs-6 fw-semibold mb-0 me-auto">Log</h2>
+                @if (!RunLogs.IsFinal(run.StateType))
+                {
+                    <div class="form-check form-switch mb-0 small">
+                        <input class="form-check-input" type="checkbox" role="switch" id="log-follow" @bind="follow" />
+                        <label class="form-check-label" for="log-follow">Suivre</label>
+                    </div>
+                }
+                <select class="form-select form-select-sm w-auto" aria-label="Niveau des logs affichés" @bind="minLevel">
+                    @foreach (var (level, label) in RunLogs.LevelFilters)
+                    {
+                        <option value="@level">@label</option>
+                    }
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                        title="Télécharger le log" disabled="@(logs.Count == 0)" @onclick="DownloadAsync">
+                    <Icon Name="download" /> <span class="d-none d-sm-inline">Télécharger</span>
+                </button>
+            </div>
+
+            <div class="run-log" @ref="logView" tabindex="0" aria-label="Lignes du log">
+                @{ var visible = logs.Where(l => l.Level >= minLevel).ToList(); DateOnly? day = null; }
+                @if (visible.Count == 0)
+                {
+                    <p class="text-body-secondary small p-3 mb-0">
+                        @(logs.Count > 0 ? "Aucune ligne à ce niveau."
+                          : RunLogs.IsFinal(run.StateType) ? "Ce run n'a produit aucun log."
+                          : run.StartTime is null ? "Le run n'a pas encore démarré." : "Aucun log pour l'instant.")
+                    </p>
+                }
+                @foreach (var log in visible)
+                {
+                    var local = TimeZoneInfo.ConvertTime(log.Timestamp, Browser.TimeZone);
+                    if (DateOnly.FromDateTime(local.DateTime) != day)
+                    {
+                        day = DateOnly.FromDateTime(local.DateTime);
+                        <div class="run-log-day">@local.ToString("dddd d MMMM yyyy", French)</div>
+                    }
+                    <div class="run-log-line" @key="log.Id">
+                        <div class="run-log-head">
+                            <span class="badge tone-badge run-log-level" style="--pg-tone: var(--pg-state-@(RunLogs.LevelTone(log.Level))-bar)">
+                                @RunLogs.LevelLabel(log.Level)
+                            </span>
+                            <span title="@Formatting.FormatFullDate(log.Timestamp, Browser.TimeZone)">@local.ToString("HH:mm:ss.fff")</span>
+                            <span class="text-truncate">@RunLogs.Source(log, taskNames)</span>
+                        </div>
+                        <pre class="run-log-message">@log.Message</pre>
+                    </div>
+                }
+            </div>
+            @if (logs.Count >= RunLogs.MaxLines)
+            {
+                <div class="card-footer small text-body-secondary">
+                    Seules les @RunLogs.MaxLines.ToString("N0", French) premières lignes sont affichées.
+                </div>
+            }
+        </section>
+
+        <aside class="d-flex flex-column gap-4 min-w-0">
+            @if (canRun && deployment is not null)
+            {
+                <button type="button" class="btn btn-primary d-flex align-items-center justify-content-center gap-2"
+                        title="Lancer un nouveau run du déploiement, avec ces paramètres (modifiables)" @onclick="() => launching = true">
+                    <Icon Name="play" /> Relancer
+                </button>
+            }
+            @if (confirming is { } action)
+            {
+                <div class="card card-body flex-grow-0">
+                    <p class="small mb-2">
+                        @(action == RunAction.Cancel
+                            ? "Annuler ce run ? Les traitements en cours seront interrompus."
+                            : "Réessayer ce run ? Il sera exécuté de nouveau, avec les mêmes paramètres.")
+                    </p>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary flex-fill" disabled="@acting"
+                                @onclick="() => confirming = null">Non</button>
+                        <button type="button" class="btn btn-sm btn-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
+                                disabled="@acting" @onclick="ConfirmAsync">
+                            @if (acting)
+                            {
+                                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                            }
+                            @(action == RunAction.Cancel ? "Annuler le run" : "Réessayer")
+                        </button>
+                    </div>
+                </div>
+            }
+            else if (CanRetry || CanChangeState || CanCancelNow)
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    @if (CanRetry)
+                    {
+                        <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
+                                title="Exécuter de nouveau ce même run, avec les mêmes paramètres" @onclick="() => Confirm(RunAction.Retry)">
+                            <Icon Name="rotate-ccw" /> Réessayer
+                        </button>
+                    }
+                    @if (CanChangeState)
+                    {
+                        <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
+                                title="Forcer l'état terminal de ce run (Terminé, Échec…)" @onclick="() => { changingState = true; actionError = null; }">
+                            <Icon Name="pencil" /> Changer l'état
+                        </button>
+                    }
+                    @if (CanCancelNow)
+                    {
+                        <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
+                                @onclick="() => Confirm(RunAction.Cancel)">
+                            <Icon Name="ban" /> Annuler le run
+                        </button>
+                    }
+                </div>
+            }
+            @if (actionError is not null)
+            {
+                <div class="small text-danger">@actionError</div>
+            }
+
+            <section class="card card-body flex-grow-0">
+                <h2 class="fs-6 fw-semibold">Informations</h2>
+                <dl class="info-list small mb-0">
+                    <dt>État</dt>
+                    <dd>
+                        <StateBadge Type="@run.StateType" Name="@run.StateName" />
+                        @if (!string.IsNullOrWhiteSpace(run.State?.Message))
+                        {
+                            <div class="text-body-secondary text-break mt-1">@run.State.Message</div>
+                        }
+                    </dd>
+                    <dt>Flux Prefect</dt>
+                    <dd>@flowName</dd>
+                    @if (deployment is not null)
+                    {
+                        <dt>Déploiement</dt>
+                        <dd><a href="@FlowDetail.Url(Workspace, deployment.Id)">@deployment.Name</a></dd>
+                    }
+                    <dt>Lancé par</dt>
+                    <dd>
+                        @if (RunAuthor.Describe(run) is { } author)
+                        {
+                            <span title="@author.Detail">@author.Label</span>
+                        }
+                        else
+                        {
+                            <span title="Run créé directement dans Prefect, sans passer par PrefectGateway">—</span>
+                        }
+                    </dd>
+                    <dt>Prévu le</dt>
+                    <dd>@Formatting.FormatFullDate(run.ExpectedStartTime, Browser.TimeZone)</dd>
+                    @if (run.StartTime is not null)
+                    {
+                        <dt>Début</dt>
+                        <dd>@Formatting.FormatFullDate(run.StartTime, Browser.TimeZone)</dd>
+                    }
+                    @if (run.EndTime is not null)
+                    {
+                        <dt>Fin</dt>
+                        <dd>@Formatting.FormatFullDate(run.EndTime, Browser.TimeZone)</dd>
+                    }
+                    @if (run.StartTime is not null)
+                    {
+                        <dt>Durée</dt>
+                        <dd>@Formatting.FormatDuration(run.TotalRunTime)</dd>
+                    }
+                    @if (run.RunCount > 1)
+                    {
+                        <dt>Tentatives</dt>
+                        <dd>@run.RunCount</dd>
+                    }
+                    @if (!string.IsNullOrEmpty(run.WorkPoolName))
+                    {
+                        <dt>Work pool</dt>
+                        <dd>@run.WorkPoolName@(string.IsNullOrEmpty(run.WorkQueueName) ? "" : $" / {run.WorkQueueName}")</dd>
+                    }
+                    @if (DisplayedTags is { Count: > 0 } tags)
+                    {
+                        <dt>Tags</dt>
+                        <dd class="d-flex flex-wrap gap-1">
+                            @foreach (var tag in tags)
+                            {
+                                <span class="badge fw-normal bg-body-secondary text-body-secondary">@tag</span>
+                            }
+                        </dd>
+                    }
+                    <dt>Identifiant</dt>
+                    <dd class="font-monospace text-break">@run.Id</dd>
+                </dl>
+            </section>
+
+            <section class="card card-body flex-grow-0">
+                <h2 class="fs-6 fw-semibold">Paramètres</h2>
+                @if (run.Parameters is not { Count: > 0 } parameters)
+                {
+                    <p class="small text-body-secondary mb-0">Aucun paramètre.</p>
+                }
+                else
+                {
+                    <dl class="info-list small mb-0">
+                        @foreach (var (name, value) in parameters)
+                        {
+                            <dt class="text-break">@name</dt>
+                            <dd class="font-monospace text-break">@ParameterText(value)</dd>
+                        }
+                    </dl>
+                }
+            </section>
+
+            <section class="card card-body flex-grow-0">
+                <h2 class="fs-6 fw-semibold">Artefacts</h2>
+                @if (artifacts.Count == 0)
+                {
+                    <p class="small text-body-secondary mb-0">Ce run n'a produit aucun artefact.</p>
+                }
+                else
+                {
+                    <ArtifactList Artifacts="artifacts" />
+                }
+            </section>
+        </aside>
+    </div>
+
+    @if (changingState)
+    {
+        <ChangeStateDialog Workspace="@Workspace" Run="run" OnClose="() => changingState = false" OnChanged="AfterActionAsync" />
+    }
+
+    @if (launching && deployment is not null)
+    {
+        <LaunchDialog Workspace="@Workspace" Deployment="deployment" FlowName="@flowName" Parameters="run.Parameters"
+                      OnClose="() => launching = false" OnLaunched="OpenRun" />
+    }
+}
+</div>
+
+@code {
+    [Parameter] public string Workspace { get; set; } = "";
+    [Parameter] public Guid RunId { get; set; }
+
+    public static string Url(string workspace, Guid runId) =>
+        $"ui/{Uri.EscapeDataString(workspace)}/runs/{runId}";
+
+    private static readonly System.Globalization.CultureInfo French = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(3);
+
+    private (string Workspace, Guid Id)? loaded;
+    private FlowRun? run;
+    private Deployment? deployment;
+    private string flowName = "";
+    private bool canRun;
+    private bool canCancel;
+    private bool canChangeState;
+    private List<LogEntry> logs = [];
+    private Dictionary<Guid, string> taskNames = [];
+    private List<Artifact> artifacts = [];
+    private string? error;
+    private int minLevel;
+    private bool follow = true;
+    private bool scrollToEnd;
+    private bool launching;
+    private enum RunAction { Cancel, Retry }
+
+    private RunAction? confirming;
+    private bool acting;
+    private string? actionError;
+    private bool changingState;
+
+    /// <summary>Le run était déjà terminé au dernier rafraîchissement : ses logs sont complets, on arrête de relire.</summary>
+    private bool settled;
+
+    private ElementReference logView;
+    private readonly CancellationTokenSource disposed = new();
+
+    private bool IsFinal => RunLogs.IsFinal(run?.StateType);
+    private bool CanRetry => canRun && IsFinal;
+    private bool CanChangeState => canChangeState && IsFinal;
+    private bool CanCancelNow => canCancel && RunLogs.CanCancel(run?.StateType);
+
+    private string HeaderMeta => deployment is null ? flowName : $"{flowName} · {deployment.Name}";
+
+    /// <summary>Tags du run, sans celui de l'auteur (affiché dans « Lancé par »).</summary>
+    private List<string>? DisplayedTags =>
+        run?.Tags?.Where(t => !t.StartsWith(WurthFrance.PrefectGateway.Core.Filtering.PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == (Workspace, RunId))
+            return;
+        loaded = (Workspace, RunId);
+        run = null;
+        deployment = null;
+        error = null;
+        logs = [];
+        taskNames = [];
+        artifacts = [];
+        launching = false;
+        confirming = null;
+        actionError = null;
+        changingState = false;
+        settled = false;
+        follow = true;
+
+        try
+        {
+            var loadedRun = await Api.GetFlowRunAsync(Workspace, RunId);
+            if (loadedRun.DeploymentId is { } deploymentId)
+            {
+                deployment = await Api.GetDeploymentAsync(Workspace, deploymentId);
+                canRun = (await Api.GetRunnableDeploymentsAsync(Workspace)).Contains(deploymentId);
+                canCancel = (await Api.GetCancellableDeploymentsAsync(Workspace)).Contains(deploymentId);
+                canChangeState = (await Api.GetStateChangeableDeploymentsAsync(Workspace)).Contains(deploymentId);
+            }
+            if (loadedRun.FlowId is { } flowId)
+                flowName = (await Api.GetFlowAsync(Workspace, flowId)).Name;
+            await LoadLogsAndArtifactsAsync(loadedRun, CancellationToken.None);
+            run = loadedRun;
+            settled = RunLogs.IsFinal(run.StateType);
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.Describe(ex);
+        }
+    }
+
+    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (scrollToEnd && run is not null)
+        {
+            scrollToEnd = false;
+            await Browser.ScrollToEndAsync(logView);
+        }
+    }
+
+    private async Task RefreshPeriodicallyAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposed.Token))
+                await InvokeAsync(RefreshAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // page fermée
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (run is null || settled)
+            return;
+        var runId = run.Id;
+        try
+        {
+            var refreshed = await Api.GetFlowRunAsync(Workspace, runId, disposed.Token);
+            if (run?.Id != runId)
+                return; // autre run affiché entre-temps
+            // Un tour de plus après la fin du run : les derniers logs arrivent parfois juste après le changement d'état.
+            settled = RunLogs.IsFinal(run.StateType) && RunLogs.IsFinal(refreshed.StateType);
+            await LoadLogsAndArtifactsAsync(refreshed, disposed.Token);
+            run = refreshed;
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Erreur passagère : on garde l'affichage précédent, le prochain rafraîchissement réessaiera.
+        }
+    }
+
+    /// <summary>Ajoute les logs pas encore lus (le log ne fait que s'allonger) et relit les artefacts.</summary>
+    private async Task LoadLogsAndArtifactsAsync(FlowRun current, CancellationToken ct)
+    {
+        if (logs.Count < RunLogs.MaxLines)
+        {
+            var added = await Api.GetLogsAsync(Workspace, current.Id, logs.Count, RunLogs.MaxLines - logs.Count, ct);
+            if (added.Count > 0)
+            {
+                var unknownTasks = added.Select(l => l.TaskRunId).OfType<Guid>().Where(id => !taskNames.ContainsKey(id)).ToList();
+                foreach (var (id, name) in await Api.GetTaskRunNamesAsync(Workspace, unknownTasks, ct))
+                    taskNames[id] = name;
+                logs.AddRange(added);
+                scrollToEnd = follow && !RunLogs.IsFinal(current.StateType);
+            }
+        }
+        artifacts = (await Api.GetArtifactsByRunAsync(Workspace, [current.Id], ct)).GetValueOrDefault(current.Id) ?? [];
+    }
+
+    private void Confirm(RunAction action)
+    {
+        confirming = action;
+        actionError = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        var action = confirming!.Value;
+        acting = true;
+        actionError = null;
+        try
+        {
+            var refusal = action == RunAction.Cancel
+                ? await Api.CancelFlowRunAsync(Workspace, RunId)
+                : await Api.RetryFlowRunAsync(Workspace, RunId);
+            if (refusal is not null)
+            {
+                actionError = $"Prefect a refusé l'action : {refusal}";
+                return;
+            }
+            confirming = null;
+            Toasts.ShowSuccess(action == RunAction.Cancel ? "Annulation demandée" : "Nouvelle tentative planifiée", run!.Name);
+            await AfterActionAsync();
+        }
+        catch (Exception ex)
+        {
+            actionError = ErrorMessages.DescribeRunAction(ex);
+        }
+        finally
+        {
+            acting = false;
+        }
+    }
+
+    /// <summary>Après un changement d'état : relit le run, et reprend le suivi s'il s'exécute de nouveau.</summary>
+    private async Task AfterActionAsync()
+    {
+        settled = false;
+        follow = true;
+        await RefreshAsync();
+    }
+
+    private async Task DownloadAsync()
+    {
+        var text = RunLogs.ToText(logs, taskNames, Browser.TimeZone);
+        await Browser.DownloadTextAsync($"{run!.Name}.log", text);
+    }
+
+    private void OpenRun(FlowRun created) => Navigation.NavigateTo(Url(Workspace, created.Id));
+
+    private static string ParameterText(JsonNode? value) => value switch
+    {
+        null => "null",
+        JsonValue v when v.TryGetValue<string>(out var text) => text,
+        _ => value.ToJsonString(),
+    };
+
+    public void Dispose() => disposed.Cancel();
+}

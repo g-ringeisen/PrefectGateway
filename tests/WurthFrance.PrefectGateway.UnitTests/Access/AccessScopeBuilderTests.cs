@@ -65,6 +65,21 @@ public class AccessScopeBuilderTests
         Assert.Equal(new[] { Daily.Id, Monthly.Id }.Order(), scope.ViewableDeployments.Order());
         Assert.Equal([Monthly.Id], scope.RunnableDeployments);
         Assert.Equal([Monthly.Id], scope.CancellableDeployments);
+        Assert.Empty(scope.StateChangeableDeployments);
+    }
+
+    [Fact]
+    public void Change_state_is_granted_only_explicitly_and_implies_view()
+    {
+        var scope = AccessScopeBuilder.Build(User("alice", "admins"),
+        [
+            Grant("group:admins", DeploymentAction.Run | DeploymentAction.Cancel, tags: ["gw:finance"]),
+            Grant("group:admins", DeploymentAction.ChangeState, names: ["hr/payroll"]),
+        ], All);
+
+        Assert.Equal([Payroll.Id], scope.StateChangeableDeployments);
+        Assert.Contains(Payroll.Id, scope.ViewableDeployments);
+        Assert.DoesNotContain(Payroll.Id, scope.RunnableDeployments);
     }
 
     [Fact]

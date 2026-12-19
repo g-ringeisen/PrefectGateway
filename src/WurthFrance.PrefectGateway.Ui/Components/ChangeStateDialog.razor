@@ -1,0 +1,138 @@
+@*
+    Dialogue « Changer l'état » d'un run terminé (droit ChangeState) : état terminal à forcer et motif obligatoire.
+    La gateway ajoute l'utilisateur au message enregistré dans Prefect.
+    Même fenêtre modale que LaunchDialog (Bootstrap affichée par Blazor, Échap ferme).
+*@
+@inject PrefectApi Api
+@inject ToastService Toasts
+
+<div class="modal-backdrop fade show"></div>
+<div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="change-state-title"
+     @ref="dialog" @onkeydown="OnKeyDown">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" @onsubmit="SubmitAsync" novalidate>
+            <div class="modal-header">
+                <h2 id="change-state-title" class="modal-title fs-5">Changer l'état de @Run.Name</h2>
+                <button type="button" class="btn-close" aria-label="Fermer" disabled="@pending" @onclick="OnClose"></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="small text-body-secondary">
+                    Forcer l'état réécrit l'historique du run : les automatisations Prefect peuvent réagir au nouvel état.
+                    Le motif et votre identifiant sont enregistrés dans Prefect.
+                </p>
+
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6">Nouvel état</legend>
+                    @foreach (var type in Targets)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="target-state" id="target-@type" checked="@(target == type)"
+                                   disabled="@(type == Run.StateType)" @onchange="() => { target = type; targetError = null; }" />
+                            <label class="form-check-label" for="target-@type">
+                                <StateBadge Type="@type" />
+                                @if (type == Run.StateType)
+                                {
+                                    <span class="small text-body-secondary ms-1">état actuel</span>
+                                }
+                            </label>
+                        </div>
+                    }
+                    @if (targetError is not null)
+                    {
+                        <div class="small text-danger mt-1">@targetError</div>
+                    }
+                </fieldset>
+
+                <label for="change-state-reason" class="form-label">Motif</label>
+                <textarea id="change-state-reason" class="form-control @(reasonError is not null ? "is-invalid" : "")" rows="3"
+                          maxlength="@MaxReasonLength" @bind="reason"
+                          placeholder="Ex. : données corrigées à la main, traitement relancé hors Prefect…"></textarea>
+                @if (reasonError is not null)
+                {
+                    <div class="invalid-feedback">@reasonError</div>
+                }
+
+                @if (submitError is not null)
+                {
+                    <div class="alert alert-danger mt-3 mb-0" role="alert">@submitError</div>
+                }
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" disabled="@pending" @onclick="OnClose">Annuler</button>
+                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" disabled="@pending">
+                    @if (pending)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    Changer l'état
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+    [Parameter, EditorRequired] public FlowRun Run { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>États terminaux que la gateway accepte de forcer (voir PrefectActionRewriter.ForcedStateTypes).</summary>
+    private static readonly string[] Targets = ["COMPLETED", "FAILED", "CANCELLED", "CRASHED"];
+
+    /// <summary>Laisse de la place au suffixe d'auteur ajouté par la gateway (message limité à 1000 caractères).</summary>
+    private const int MaxReasonLength = 500;
+
+    private string? target;
+    private string? reason;
+    private string? targetError;
+    private string? reasonError;
+    private string? submitError;
+    private bool pending;
+    private ElementReference dialog;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await dialog.FocusAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        targetError = target is null ? "Choisissez le nouvel état." : null;
+        reasonError = string.IsNullOrWhiteSpace(reason) ? "Indiquez le motif du changement." : null;
+        submitError = null;
+        if (targetError is not null || reasonError is not null)
+            return;
+
+        pending = true;
+        try
+        {
+            var refusal = await Api.ForceFlowRunStateAsync(Workspace, Run.Id, target!, reason!.Trim());
+            if (refusal is not null)
+            {
+                submitError = $"Prefect a refusé le changement : {refusal}";
+                return;
+            }
+            Toasts.ShowSuccess("État modifié", $"{Run.Name} : {StateBadge.Label(target!, null)}");
+            await OnChanged.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            submitError = ErrorMessages.DescribeRunAction(ex);
+        }
+        finally
+        {
+            pending = false;
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !pending)
+            await OnClose.InvokeAsync();
+    }
+}

@@ -1,5 +1,5 @@
-// Seul JavaScript de l'interface (hors reconnect.js) : préférences stockées dans le navigateur (thème, menu réduit) et fuseau
-// horaire. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
+// Seul JavaScript de l'interface (hors reconnect.js) : préférences stockées dans le navigateur (thème, menu réduit), fuseau
+// horaire, et deux aides du log d'un run (défilement en bas, téléchargement). Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
 // Appelé depuis C# par Services/BrowserSettings.cs.
 (() => {
   const THEME_KEY = "pg-theme";
@@ -43,5 +43,14 @@
       applyTheme();
     },
     setSidebarCollapsed: (collapsed) => write(SIDEBAR_KEY, collapsed ? "1" : "0"),
+    scrollToEnd: (element) => {
+      if (element) element.scrollTop = element.scrollHeight;
+    },
+    download: (fileName, text) => {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      const link = Object.assign(document.createElement("a"), { href: url, download: fileName });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
   };
 })();

@@ -74,15 +74,25 @@ Comment la portée est appliquée, selon la route (catalogue : `src/…Core/Rout
 
 ### Actions
 
-Trois actions seulement, chacune avec son droit :
+Peu d'actions, chacune avec son droit :
 
 | Action | Route | Droit | Contrôles |
 |---|---|---|---|
 | Lancer un run | `POST deployments/{id}/create_flow_run` | `Run` sur le déploiement | voir ci-dessous |
 | Mettre en pause / reprendre la planification | `POST deployments/{id}/pause_deployment`, `resume_deployment` | `Run` sur le déploiement | aucun corps transmis |
 | Annuler un run | `POST flow_runs/{id}/set_state` | `Cancel` sur le déploiement du run | état `CANCELLING` uniquement, `force` interdit |
+| Réessayer un run terminé (même run, mêmes paramètres) | `POST flow_runs/{id}/set_state` | `Run` sur le déploiement du run | état `SCHEDULED` nommé `AwaitingRetry` uniquement ; run terminé, sinon 409 |
+| Forcer l'état d'un run terminé | `POST flow_runs/{id}/set_state` | `ChangeState` sur le déploiement du run | états `COMPLETED`, `FAILED`, `CANCELLED`, `CRASHED` uniquement ; run terminé, sinon 409 |
 
 Objet visible sans le droit d'action : 403 explicite. Objet invisible : le même 404 qu'un objet inexistant.
+
+Les trois actions sur un run partagent la route `set_state` : la gateway classe la demande selon l'état demandé,
+puis exige le droit correspondant. Pour le retry et l'état forcé, Prefect a besoin de `force: true` (sinon il
+refuse de quitter un état terminal) : la gateway le pose elle-même, après avoir vérifié que le run est terminé
+(un run en cours n'est jamais forcé). Elle ajoute aussi l'utilisateur au message d'état
+(« … (Retry par alice via PrefectGateway) »), visible dans Prefect. Le run garde son tag `gw-user:` d'origine.
+`ChangeState` réécrit l'historique (un échec peut devenir un succès, les automatisations Prefect réagissent) :
+ce droit n'est jamais implicite, il s'accorde explicitement et avec parcimonie.
 
 Le corps du lancement passe par une liste blanche ([PrefectActionRewriter.cs](src/WurthFrance.PrefectGateway.Core/Filtering/PrefectActionRewriter.cs)) :
 
@@ -112,7 +122,7 @@ Un run planifié qui n'a pas encore démarré passe directement à `CANCELLED`. 
         {
           "Principals": [ "group:etl-finance" ],   // "user:{id}" ou "group:{nom}"
           "Deployments": { "Tags": [ "gw:finance" ] },
-          "Actions": [ "View" ]                    // View, Run, Cancel (Run/Cancel impliquent View)
+          "Actions": [ "View" ]                    // View, Run, Cancel, ChangeState (les trois derniers impliquent View)
         },
         {
           "Principals": [ "user:alice" ],

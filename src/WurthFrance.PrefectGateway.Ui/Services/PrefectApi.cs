@@ -53,7 +53,24 @@ public sealed class PrefectApi(
     /// Déploiements que l'utilisateur peut lancer. Sert seulement à afficher ou non le bouton « Lancer » :
     /// la garde revérifie le droit au moment du lancement.
     /// </summary>
-    public async Task<IReadOnlySet<Guid>> GetRunnableDeploymentsAsync(string workspaceId, CancellationToken ct = default)
+    public async Task<IReadOnlySet<Guid>> GetRunnableDeploymentsAsync(string workspaceId, CancellationToken ct = default) =>
+        (await GetScopeAsync(workspaceId, ct)).RunnableDeployments;
+
+    /// <summary>
+    /// Déploiements dont l'utilisateur peut annuler les runs. Sert seulement à afficher ou non le bouton « Annuler » :
+    /// la garde revérifie le droit au moment de l'annulation.
+    /// </summary>
+    public async Task<IReadOnlySet<Guid>> GetCancellableDeploymentsAsync(string workspaceId, CancellationToken ct = default) =>
+        (await GetScopeAsync(workspaceId, ct)).CancellableDeployments;
+
+    /// <summary>
+    /// Déploiements dont l'utilisateur peut forcer l'état des runs terminés. Sert seulement à afficher ou non
+    /// le bouton « Changer l'état » : la garde revérifie le droit.
+    /// </summary>
+    public async Task<IReadOnlySet<Guid>> GetStateChangeableDeploymentsAsync(string workspaceId, CancellationToken ct = default) =>
+        (await GetScopeAsync(workspaceId, ct)).StateChangeableDeployments;
+
+    private async Task<AccessScope> GetScopeAsync(string workspaceId, CancellationToken ct)
     {
         var user = await GetUserAsync();
         var workspace = await workspaces.FindAsync(workspaceId, ct);
@@ -61,7 +78,7 @@ public sealed class PrefectApi(
             throw new PrefectApiException(404, "Workspace not found.");
         try
         {
-            return (await accessPolicy.GetScopeAsync(user, workspace, ct)).RunnableDeployments;
+            return await accessPolicy.GetScopeAsync(user, workspace, ct);
         }
         catch (PrefectAdminException)
         {
@@ -109,6 +126,82 @@ public sealed class PrefectApi(
 
     public Task<Flow> GetFlowAsync(string workspaceId, Guid flowId, CancellationToken ct = default) =>
         SendAsync<Flow>(workspaceId, HttpMethod.Get, $"flows/{flowId}", null, ct);
+
+    public Task<FlowRun> GetFlowRunAsync(string workspaceId, Guid flowRunId, CancellationToken ct = default) =>
+        SendAsync<FlowRun>(workspaceId, HttpMethod.Get, $"flow_runs/{flowRunId}", null, ct);
+
+    /// <summary>
+    /// Logs du run, du plus ancien au plus récent, à partir de la position <paramref name="offset"/>
+    /// (les logs déjà lus sont sautés : sert au suivi d'un run en cours). Au plus <paramref name="max"/> lignes,
+    /// lues par pages de 200.
+    /// </summary>
+    public async Task<List<LogEntry>> GetLogsAsync(string workspaceId, Guid flowRunId, int offset, int max, CancellationToken ct = default)
+    {
+        var result = new List<LogEntry>();
+        while (result.Count < max)
+        {
+            var page = await PostAsync<List<LogEntry>>(workspaceId, "logs/filter", new
+            {
+                logs = new { flow_run_id = new { any_ = new[] { flowRunId } } },
+                sort = "TIMESTAMP_ASC",
+                offset = offset + result.Count,
+                limit = Math.Min(PageSize, max - result.Count),
+            }, ct);
+            result.AddRange(page);
+            if (page.Count < PageSize)
+                break;
+        }
+        return result;
+    }
+
+    /// <summary>Noms des task runs donnés (étiquette de leurs logs), en un appel.</summary>
+    public async Task<Dictionary<Guid, string>> GetTaskRunNamesAsync(string workspaceId, IEnumerable<Guid> taskRunIds, CancellationToken ct = default)
+    {
+        var ids = taskRunIds.Distinct().ToArray();
+        if (ids.Length == 0)
+            return [];
+        var taskRuns = await PostAsync<List<TaskRun>>(workspaceId, "task_runs/filter", new
+        {
+            task_runs = new { id = new { any_ = ids } },
+            offset = 0,
+            limit = PageSize,
+        }, ct);
+        return taskRuns.ToDictionary(t => t.Id, t => t.Name);
+    }
+
+    /// <summary>
+    /// Demande l'annulation du run (état CANCELLING, droit Cancel). Renvoie null si Prefect l'accepte,
+    /// sinon la raison du refus (run déjà terminé…).
+    /// </summary>
+    public Task<string?> CancelFlowRunAsync(string workspaceId, Guid flowRunId, CancellationToken ct = default) =>
+        SetFlowRunStateAsync(workspaceId, flowRunId, new { state = new { type = "CANCELLING", name = "Cancelling" }, force = false }, ct);
+
+    /// <summary>
+    /// Nouvelle tentative d'un run terminé (droit Run) : le même run repasse en « AwaitingRetry », avec les mêmes paramètres.
+    /// Renvoie null si Prefect l'accepte, sinon la raison du refus.
+    /// </summary>
+    public Task<string?> RetryFlowRunAsync(string workspaceId, Guid flowRunId, CancellationToken ct = default) =>
+        SetFlowRunStateAsync(workspaceId, flowRunId,
+            new { state = new { type = "SCHEDULED", name = "AwaitingRetry" }, force = true }, ct);
+
+    /// <summary>
+    /// Force l'état terminal d'un run terminé (droit ChangeState) : COMPLETED, FAILED, CANCELLED ou CRASHED.
+    /// La gateway ajoute l'utilisateur au message. Renvoie null si Prefect l'accepte, sinon la raison du refus.
+    /// </summary>
+    public Task<string?> ForceFlowRunStateAsync(string workspaceId, Guid flowRunId, string stateType, string reason, CancellationToken ct = default) =>
+        SetFlowRunStateAsync(workspaceId, flowRunId, new
+        {
+            state = new { type = stateType, name = stateType[..1] + stateType[1..].ToLowerInvariant(), message = reason },
+            force = true,
+        }, ct);
+
+    private async Task<string?> SetFlowRunStateAsync(string workspaceId, Guid flowRunId, object body, CancellationToken ct)
+    {
+        var result = await PostAsync<OrchestrationResult>(workspaceId, $"flow_runs/{flowRunId}/set_state", body, ct);
+        if (result.Status == "ACCEPT")
+            return null;
+        return result.Details?["reason"]?.GetValue<string>() ?? $"Prefect a répondu {result.Status}.";
+    }
 
     /// <summary>Prochains runs planifiés du déploiement, du plus proche au plus lointain.</summary>
     public Task<List<FlowRun>> GetUpcomingRunsAsync(string workspaceId, Guid deploymentId, int limit, CancellationToken ct = default) =>

@@ -11,7 +11,7 @@ namespace WurthFrance.PrefectGateway.IntegrationTests;
 ///                      alice (groupe finance) voit le tag Finance, bob voit "Hr/payroll" par nom ;
 /// - "misconfigured"  : même serveur, mauvaise auth string (alice voit tout) ;
 /// - "down"           : serveur injoignable (alice voit tout).
-/// dave a des droits gradués sur le flux Ops : launch (Run + Cancel), run-only (Run), view-only (View).
+/// dave a des droits gradués sur le flux Ops : launch (Run + Cancel + ChangeState), run-only (Run), view-only (View).
 /// carol a une clé valide mais aucun droit.
 /// </summary>
 public sealed class GatewayFactory(PrefectServerFixture prefect) : WebApplicationFactory<Program>
@@ -45,6 +45,7 @@ public sealed class GatewayFactory(PrefectServerFixture prefect) : WebApplicatio
                 ["Gateway:Workspaces:test:Grants:2:Deployments:Names:0"] = $"{data.OpsFlowName}/launch",
                 ["Gateway:Workspaces:test:Grants:2:Actions:0"] = "Run",
                 ["Gateway:Workspaces:test:Grants:2:Actions:1"] = "Cancel",
+                ["Gateway:Workspaces:test:Grants:2:Actions:2"] = "ChangeState",
                 ["Gateway:Workspaces:test:Grants:3:Principals:0"] = "user:dave",
                 ["Gateway:Workspaces:test:Grants:3:Deployments:Ids:0"] = data.OpsRunOnly.ToString(),
                 ["Gateway:Workspaces:test:Grants:3:Actions:0"] = "Run",

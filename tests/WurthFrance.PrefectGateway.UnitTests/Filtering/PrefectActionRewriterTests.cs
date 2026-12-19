@@ -11,8 +11,15 @@ public class PrefectActionRewriterTests
 
     private const string RunId = "6b7edc73-41c6-4c63-9239-d06f862245ed";
 
-    private static JsonObject Cancel(string json) =>
-        JsonNode.Parse(PrefectActionRewriter.RewriteCancelFlowRun(Encoding.UTF8.GetBytes(json), Guid.Parse(RunId)))!.AsObject();
+    private static StateChangeRequest SetState(string json, string user = "alice") =>
+        PrefectActionRewriter.RewriteSetFlowRunState(Encoding.UTF8.GetBytes(json), Guid.Parse(RunId), user);
+
+    private static JsonObject Cancel(string json)
+    {
+        var change = SetState(json);
+        Assert.Equal(FlowRunStateChange.Cancel, change.Kind);
+        return JsonNode.Parse(change.Body)!.AsObject();
+    }
 
     private static string[] Tags(JsonObject body) => body["tags"]!.AsArray().Select(t => t!.GetValue<string>()).ToArray();
 
@@ -166,10 +173,6 @@ public class PrefectActionRewriterTests
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"state": null}""")]
-    [InlineData("""{"state": {"type": "COMPLETED"}}""")]        // falsifier l'historique
-    [InlineData("""{"state": {"type": "FAILED"}}""")]
-    [InlineData("""{"state": {"type": "SCHEDULED"}}""")]        // relancer
-    [InlineData("""{"state": {"type": "CANCELLED"}}""")]        // sauter l'annulation propre
     [InlineData("""{"state": {"type": "CANCELLING"}, "force": true}""")]
     [InlineData("""{"state": {"type": "CANCELLING"}, "force": "yes"}""")]
     [InlineData("""{"state": {"type": "CANCELLING", "state_details": {"scheduled_time": "2026-12-18T00:00:00Z"}}}""")]
@@ -180,8 +183,65 @@ public class PrefectActionRewriterTests
     [InlineData("""{"state": {"type": "CANCELLING", "state_details": {"flow_run_id": "not-a-uuid"}}}""")]
     [InlineData("""{"state": {"type": "CANCELLING", "state_details": {"transition_id": "x"}}}""")]
     [InlineData("""{"state": {"type": "CANCELLING", "state_details": {"task_run_id": "aaaaaaaa-0000-0000-0000-000000000001"}}}""")]
-    public void Anything_but_a_plain_cancellation_is_rejected(string json)
+    public void Malformed_cancellation_is_rejected(string json)
     {
-        Assert.Throws<FilterRejectedException>(() => Cancel(json));
+        Assert.Throws<FilterRejectedException>(() => SetState(json));
+    }
+
+    // ---------------- set_state (retry, état forcé) ----------------
+
+    [Fact]
+    public void Retry_is_forced_and_signed_with_the_gateway_user()
+    {
+        // Corps de l'interface Prefect (bouton Retry).
+        var change = SetState("""{"state": {"type": "SCHEDULED", "name": "AwaitingRetry", "message": "Retry from the UI"}, "force": true}""", "gautier");
+        var body = JsonNode.Parse(change.Body)!.AsObject();
+
+        Assert.Equal(FlowRunStateChange.Retry, change.Kind);
+        Assert.Equal("SCHEDULED", body["state"]!["type"]!.GetValue<string>());
+        Assert.Equal("AwaitingRetry", body["state"]!["name"]!.GetValue<string>());
+        Assert.Equal("Retry from the UI (Retry par gautier via PrefectGateway)", body["state"]!["message"]!.GetValue<string>());
+        Assert.True(body["force"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void Retry_keeps_a_scheduled_time()
+    {
+        var change = SetState("""{"state": {"type": "SCHEDULED", "name": "AwaitingRetry", "state_details": {"scheduled_time": "2026-12-20T08:00:00Z"}}}""");
+        var body = JsonNode.Parse(change.Body)!.AsObject();
+
+        Assert.Equal("2026-12-20T08:00:00Z", body["state"]!["state_details"]!["scheduled_time"]!.GetValue<string>());
+        Assert.Equal("Retry par alice via PrefectGateway", body["state"]!["message"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("COMPLETED")]
+    [InlineData("FAILED")]
+    [InlineData("CANCELLED")]
+    [InlineData("CRASHED")]
+    public void Terminal_states_are_forced_and_signed(string type)
+    {
+        var change = SetState($$"""{"state": {"type": "{{type}}", "message": "Relancé à la main"}, "force": false}""", "gautier");
+        var body = JsonNode.Parse(change.Body)!.AsObject();
+
+        Assert.Equal(FlowRunStateChange.ForceState, change.Kind);
+        Assert.Equal(type, body["state"]!["type"]!.GetValue<string>());
+        Assert.Equal("Relancé à la main (État forcé par gautier via PrefectGateway)", body["state"]!["message"]!.GetValue<string>());
+        Assert.True(body["force"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("""{"state": {"type": "SCHEDULED"}}""")]                          // replanifier sans retry
+    [InlineData("""{"state": {"type": "SCHEDULED", "name": "Late"}}""")]
+    [InlineData("""{"state": {"type": "RUNNING"}}""")]
+    [InlineData("""{"state": {"type": "PENDING"}}""")]
+    [InlineData("""{"state": {"type": "PAUSED"}}""")]
+    [InlineData("""{"state": {"type": "completed"}}""")]
+    [InlineData("""{"state": {"type": "COMPLETED", "data": {"result": 1}}}""")]  // résultat forgé
+    [InlineData("""{"state": {"type": "COMPLETED", "state_details": {"scheduled_time": "2026-12-18T00:00:00Z"}}}""")]
+    [InlineData("""{"state": {"type": "FAILED"}, "force": "yes"}""")]
+    public void Other_state_changes_are_rejected(string json)
+    {
+        Assert.Throws<FilterRejectedException>(() => SetState(json));
     }
 }

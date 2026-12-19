@@ -1,6 +1,10 @@
 namespace WurthFrance.PrefectGateway.Core.Access;
 
-/// <summary>Actions accordables sur un déploiement. Run et Cancel impliquent View.</summary>
+/// <summary>
+/// Actions accordables sur un déploiement. Run, Cancel et ChangeState impliquent View.
+/// Run couvre aussi la pause de la planification et le retry d'un run terminé (même effet : exécuter le code).
+/// ChangeState (forcer l'état d'un run terminé) réécrit l'historique : jamais implicite, à accorder explicitement.
+/// </summary>
 [Flags]
 public enum DeploymentAction
 {
@@ -8,6 +12,7 @@ public enum DeploymentAction
     View = 1,
     Run = 2,
     Cancel = 4,
+    ChangeState = 8,
 }
 
 /// <summary>
@@ -21,10 +26,11 @@ public sealed record AccessScope(
     IReadOnlySet<Guid> ViewableDeployments,
     IReadOnlySet<Guid> ViewableFlows,
     IReadOnlySet<Guid> RunnableDeployments,
-    IReadOnlySet<Guid> CancellableDeployments)
+    IReadOnlySet<Guid> CancellableDeployments,
+    IReadOnlySet<Guid> StateChangeableDeployments)
 {
     public static readonly AccessScope Empty = new(
-        new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
+        new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
 
     public bool CanView(Guid deploymentId) => ViewableDeployments.Contains(deploymentId);
 }

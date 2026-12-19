@@ -1,8 +1,8 @@
 @page "/ui/{Workspace}/flows/{DeploymentId:guid}"
 @*
     Page d'un flux (déploiement Prefect), version simplifiée de celle de Prefect :
-    - à gauche : description, prochains runs et runs passés ;
-    - à droite : lancement, planification (pause / reprise), informations, artefacts du dernier run qui en a produit.
+    - à gauche (largeur restante) : description, prochains runs et runs passés, avec l'auteur de chaque run ;
+    - à droite (colonne de largeur fixe) : lancement, planification (pause / reprise), informations, artefacts du dernier run qui en a produit.
     Runs et artefacts rafraîchis toutes les 15 s.
 *@
 @implements IDisposable
@@ -12,6 +12,7 @@
 
 <PageTitle>@(deployment?.Name ?? "Flux") · PrefectGateway</PageTitle>
 
+<div class="page-wide">
 <nav aria-label="Fil d'Ariane">
     <ol class="breadcrumb small mb-2">
         <li class="breadcrumb-item"><a href="@WorkspaceSwitcher.FlowsUrl(Workspace)">Flux</a></li>
@@ -31,8 +32,8 @@ else
 {
     <PageHeader Title="@deployment.Name" Meta="@flowName" />
 
-    <div class="row g-4">
-        <div class="col-lg-8 d-flex flex-column gap-4">
+    <div class="detail-layout">
+        <div class="d-flex flex-column gap-4 min-w-0">
             <section class="card card-body flex-grow-0">
                 @if (string.IsNullOrWhiteSpace(deployment.Description))
                 {
@@ -52,7 +53,7 @@ else
                 }
                 else
                 {
-                    <RunTable Runs="upcoming" Upcoming="true" />
+                    <RunTable Workspace="@Workspace" Runs="upcoming" Upcoming="true" />
                 }
             </section>
 
@@ -64,7 +65,7 @@ else
                 }
                 else
                 {
-                    <RunTable Runs="past" Artifacts="runArtifacts" />
+                    <RunTable Workspace="@Workspace" Runs="past" Artifacts="runArtifacts" />
                     @if (past.Count == PastLimit)
                     {
                         <p class="small text-body-secondary mt-2 mb-0">Les @PastLimit runs les plus récents.</p>
@@ -73,7 +74,7 @@ else
             </section>
         </div>
 
-        <aside class="col-lg-4 d-flex flex-column gap-4">
+        <aside class="d-flex flex-column gap-4 min-w-0">
             @if (canRun)
             {
                 <button type="button" class="btn btn-primary d-flex align-items-center justify-content-center gap-2"
@@ -170,6 +171,7 @@ else
                       OnClose="() => launching = false" OnLaunched="RefreshAsync" />
     }
 }
+</div>
 
 @code {
     [Parameter] public string Workspace { get; set; } = "";

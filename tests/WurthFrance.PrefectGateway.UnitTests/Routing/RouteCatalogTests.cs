@@ -109,11 +109,11 @@ public class RouteCatalogTests
         Assert.All(rules.Where(r => r.Method == "POST"), r =>
             Assert.True(
                 System.Text.RegularExpressions.Regex.IsMatch(r.Template, "/(filter|count|paginate)$")
-                || r.Handling is RouteHandling.RunDeployment or RouteHandling.PauseDeployment or RouteHandling.CancelFlowRun,
+                || r.Handling is RouteHandling.RunDeployment or RouteHandling.PauseDeployment or RouteHandling.SetFlowRunState,
                 r.Name));
         Assert.Equal(
-            new[] { "deployments.create-flow-run", "deployments.pause", "deployments.resume", "flow_runs.cancel" },
-            rules.Where(r => r.Handling is RouteHandling.RunDeployment or RouteHandling.PauseDeployment or RouteHandling.CancelFlowRun)
+            new[] { "deployments.create-flow-run", "deployments.pause", "deployments.resume", "flow_runs.set-state" },
+            rules.Where(r => r.Handling is RouteHandling.RunDeployment or RouteHandling.PauseDeployment or RouteHandling.SetFlowRunState)
                 .Select(r => r.Name).Order());
         Assert.All(rules, r => Assert.Contains(r.Method, new[] { "GET", "POST" }));
 
@@ -131,7 +131,7 @@ public class RouteCatalogTests
     [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run", RouteHandling.RunDeployment)]
     [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/pause_deployment", RouteHandling.PauseDeployment)]
     [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/resume_deployment", RouteHandling.PauseDeployment)]
-    [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state", RouteHandling.CancelFlowRun)]
+    [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state", RouteHandling.SetFlowRunState)]
     public void Default_catalog_routes_are_matched_to_their_handling(string method, string path, RouteHandling expected)
     {
         Assert.Equal(expected, PrefectRoutes.CreateDefault().Match(method, path).Rule!.Handling);

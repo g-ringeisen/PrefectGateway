@@ -45,7 +45,7 @@ public static class PrefectRoutes
         new("flow_runs.read", "GET", "flow_runs/{id:uuid}", RouteHandling.ResponseFlowRun, FlowRun),
         new("flow_runs.graph", "GET", "flow_runs/{id:uuid}/graph-v2", RouteHandling.PathFlowRun, FlowRun),
         new("flow_runs.logs-download", "GET", "flow_runs/{id:uuid}/logs/download", RouteHandling.PathFlowRun, FlowRun),
-        new("flow_runs.cancel", "POST", "flow_runs/{id:uuid}/set_state", RouteHandling.CancelFlowRun, FlowRun),
+        new("flow_runs.set-state", "POST", "flow_runs/{id:uuid}/set_state", RouteHandling.SetFlowRunState, FlowRun),
 
         // --- Task runs ---
         new("task_runs.filter", "POST", "task_runs/filter", RouteHandling.ScopedList),

@@ -80,6 +80,18 @@ public sealed class PrefectAdminClient(IHttpClientFactory httpClientFactory) : I
         return result;
     }
 
+    public async ValueTask<FlowRunSummary?> FindAsync(PrefectWorkspace workspace, Guid flowRunId, CancellationToken cancellationToken = default)
+    {
+        var runs = await PostAsync<List<FlowRunDto>>(workspace, "flow_runs/filter", new
+        {
+            limit = 1,
+            flow_runs = new { id = new { any_ = new[] { flowRunId } } },
+        }, cancellationToken);
+        return runs.FirstOrDefault(r => r.Id == flowRunId) is { } run
+            ? new FlowRunSummary(run.Id, run.DeploymentId, run.StateType)
+            : null;
+    }
+
     private async Task<T> PostAsync<T>(PrefectWorkspace workspace, string path, object body, CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -125,5 +137,6 @@ public sealed class PrefectAdminClient(IHttpClientFactory httpClientFactory) : I
 
     private sealed record FlowRunDto(
         [property: JsonPropertyName("id")] Guid Id,
-        [property: JsonPropertyName("deployment_id")] Guid? DeploymentId);
+        [property: JsonPropertyName("deployment_id")] Guid? DeploymentId,
+        [property: JsonPropertyName("state_type")] string? StateType = null);
 }

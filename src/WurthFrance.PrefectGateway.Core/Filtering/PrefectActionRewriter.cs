@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace WurthFrance.PrefectGateway.Core.Filtering;
 
 /// <summary>
-/// Valide et reconstruit les corps des actions (lancer, annuler) avant de les transmettre à Prefect.
+/// Valide et reconstruit les corps des actions (lancer, changer l'état d'un run) avant de les transmettre à Prefect.
 ///
 /// Principe : liste blanche. Seuls les champs nécessaires à l'action sont conservés ; les champs
 /// dangereux ne sont acceptés que vides (le client Python les envoie à null) ; tout le reste
@@ -99,16 +99,32 @@ public static class PrefectActionRewriter
         return JsonSerializer.SerializeToUtf8Bytes(result);
     }
 
+    /// <summary>Nom d'état Prefect d'un retry (SCHEDULED « AwaitingRetry »).</summary>
+    public const string AwaitingRetryName = "AwaitingRetry";
+
+    /// <summary>États qu'un run terminé peut recevoir de force (droit ChangeState).</summary>
+    public static readonly IReadOnlySet<string> ForcedStateTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "COMPLETED", "FAILED", "CANCELLED", "CRASHED",
+    };
+
     /// <summary>
-    /// Corps de <c>POST flow_runs/{id}/set_state</c> : seule l'annulation est permise
-    /// (état CANCELLING, sans force). L'état transmis est reconstruit.
+    /// Corps de <c>POST flow_runs/{id}/set_state</c>, classé selon l'état demandé et reconstruit :
+    /// <list type="bullet">
+    /// <item>CANCELLING → <see cref="FlowRunStateChange.Cancel"/>, sans force (règles d'orchestration de Prefect) ;</item>
+    /// <item>SCHEDULED nommé « AwaitingRetry » → <see cref="FlowRunStateChange.Retry"/>, avec force ;</item>
+    /// <item>COMPLETED, FAILED, CANCELLED, CRASHED → <see cref="FlowRunStateChange.ForceState"/>, avec force.</item>
+    /// </list>
+    /// La force est toujours décidée par la gateway (la valeur du client est ignorée, sauf true refusé pour une annulation) :
+    /// la garde vérifie elle-même, avant de transmettre, que le run est terminé pour un retry ou un état forcé.
+    /// Pour ces deux actions, le message d'état indique l'utilisateur de la gateway.
     /// Le client Python renseigne state_details.flow_run_id (accepté s'il désigne <paramref name="flowRunId"/>)
     /// et state_details.transition_id (UUID d'idempotence, conservé).
     /// </summary>
-    public static byte[] RewriteCancelFlowRun(ReadOnlySpan<byte> body, Guid flowRunId)
+    public static StateChangeRequest RewriteSetFlowRunState(ReadOnlySpan<byte> body, Guid flowRunId, string userId)
     {
         var source = JsonBodies.ParseObject(body);
-        var result = new JsonObject();
+        bool? requestedForce = null;
 
         foreach (var (key, value) in source)
         {
@@ -117,19 +133,49 @@ public static class PrefectActionRewriter
                 case "state":
                     break; // traité après la boucle
                 case "force":
-                    // force=true contournerait les règles d'orchestration de Prefect.
-                    if (value is not null && !(value is JsonValue v && v.TryGetValue<bool>(out var force) && !force))
-                        throw Reject("'force' is not allowed.");
+                    if (value is not null)
+                        requestedForce = value is JsonValue v && v.TryGetValue<bool>(out var force)
+                            ? force
+                            : throw Reject("'force' must be a boolean.");
                     break;
                 default:
                     throw Reject($"Unexpected field '{key}'.");
             }
         }
 
-        var state = source["state"] ?? throw Reject("'state' is required.");
-        result["state"] = RebuildState(state, expectedType: "CANCELLING", keepScheduledTime: false, flowRunId);
-        result["force"] = false;
-        return JsonSerializer.SerializeToUtf8Bytes(result);
+        if (source["state"] is not JsonObject state)
+            throw Reject("'state' is required and must be an object.");
+        var type = state["type"] is JsonValue t && t.TryGetValue<string>(out var typeText) ? typeText : null;
+        var name = state["name"] is JsonValue n && n.TryGetValue<string>(out var nameText) ? nameText : null;
+
+        var kind = type switch
+        {
+            "CANCELLING" => FlowRunStateChange.Cancel,
+            "SCHEDULED" when name == AwaitingRetryName => FlowRunStateChange.Retry,
+            not null when ForcedStateTypes.Contains(type) => FlowRunStateChange.ForceState,
+            _ => throw Reject("Only CANCELLING, SCHEDULED (AwaitingRetry), COMPLETED, FAILED, CANCELLED or CRASHED states are allowed."),
+        };
+
+        // force=true contournerait les règles d'orchestration de Prefect : jamais pour une annulation.
+        if (kind == FlowRunStateChange.Cancel && requestedForce == true)
+            throw Reject("'force' is not allowed.");
+
+        var rebuilt = RebuildState(state, type!, keepScheduledTime: kind == FlowRunStateChange.Retry, flowRunId);
+        if (kind != FlowRunStateChange.Cancel)
+        {
+            var message = rebuilt["message"]?.GetValue<string>();
+            var author = kind == FlowRunStateChange.Retry
+                ? $"Retry par {userId} via PrefectGateway"
+                : $"État forcé par {userId} via PrefectGateway";
+            rebuilt["message"] = string.IsNullOrWhiteSpace(message) ? author : $"{message} ({author})";
+        }
+
+        var result = new JsonObject
+        {
+            ["state"] = rebuilt,
+            ["force"] = kind != FlowRunStateChange.Cancel,
+        };
+        return new StateChangeRequest(kind, JsonSerializer.SerializeToUtf8Bytes(result));
     }
 
     /// <summary>
@@ -301,3 +347,19 @@ public static class PrefectActionRewriter
 
     private static FilterRejectedException Reject(string detail) => new(detail);
 }
+
+/// <summary>Action demandée par un <c>set_state</c>, qui détermine le droit exigé.</summary>
+public enum FlowRunStateChange
+{
+    /// <summary>Annulation (droit Cancel).</summary>
+    Cancel,
+
+    /// <summary>Retry d'un run terminé : même run, mêmes paramètres, nouvelle tentative (droit Run).</summary>
+    Retry,
+
+    /// <summary>État terminal forcé sur un run terminé (droit ChangeState).</summary>
+    ForceState,
+}
+
+/// <summary>Changement d'état validé : son type et le corps reconstruit à transmettre à Prefect.</summary>
+public sealed record StateChangeRequest(FlowRunStateChange Kind, byte[] Body);

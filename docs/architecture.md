@@ -74,11 +74,11 @@ flowchart TD
     cat -- oui --> rule{"Règle de la route"}
     rule -- "liste (filter, count…)" --> filt["Réécrit le filtre :<br/>restreint aux déploiements autorisés"]
     rule -- "objet par id" --> own{"L'objet est-il<br/>dans la portée ?"}
-    rule -- "action (lancer, annuler)" --> right{"Droit Run / Cancel<br/>sur le déploiement ?"}
+    rule -- "action (lancer, annuler, réessayer, forcer l'état)" --> right{"Droit Run / Cancel / ChangeState<br/>sur le déploiement ?"}
     own -- non --> r404o["Refus 404<br/>… not found."]
     own -- "oui / à vérifier<br/>dans la réponse" --> ok
     right -- non --> r403a["Refus 403<br/>You are not allowed…"]
-    right -- oui --> tag["Ajoute le tag gw-user:{id}"] --> ok
+    right -- oui --> tag["Reconstruit le corps<br/>(tag gw-user:{id}, auteur dans le message d'état,<br/>run terminé exigé pour réessayer / forcer)"] --> ok
     filt --> ok(["Autorisée : requête à transmettre<br/>+ vérification éventuelle de la réponse"])
 ```
 

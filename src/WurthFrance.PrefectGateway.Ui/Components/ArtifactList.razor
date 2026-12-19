@@ -9,7 +9,7 @@
     @foreach (var artifact in Artifacts)
     {
         <li @key="artifact.Id">
-            @switch (artifact.Type)
+            @switch (ArtifactContent.Kind(artifact))
             {
                 case "progress" when ArtifactContent.Progress(artifact) is { } percent:
                     <div class="d-flex justify-content-between small mb-1">
@@ -28,7 +28,7 @@
                         <a href="@link.Url" target="_blank" rel="noopener noreferrer" class="d-inline-flex align-items-center gap-2"
                            title="@link.Url">
                             <Icon Name="@ArtifactContent.Icon(artifact)" />
-                            <span class="text-break">@(artifact.Type == "link" ? link.Text : ArtifactContent.Title(artifact))</span>
+                            <span class="text-break">@(ArtifactContent.Kind(artifact) == "link" ? link.Text : ArtifactContent.Title(artifact))</span>
                         </a>
                     }
                     else
@@ -43,7 +43,7 @@
                 default:
                     <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2 text-start"
                             @onclick="() => Open(artifact)">
-                        <Icon Name="@(artifact.Type == "table" ? "table" : "file-text")" />
+                        <Icon Name="@ArtifactContent.Icon(artifact)" />
                         <span>@ArtifactContent.Title(artifact)</span>
                     </button>
                     break;

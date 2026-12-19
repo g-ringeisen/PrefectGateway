@@ -12,7 +12,8 @@
         @foreach (var artifact in Artifacts.Take(Max))
         {
             var title = ArtifactContent.Title(artifact);
-            if (artifact.Type == "progress")
+            var kind = ArtifactContent.Kind(artifact);
+            if (kind == "progress")
             {
                 var percent = ArtifactContent.Progress(artifact);
                 var label = $"{title} : {percent?.ToString("0") ?? "?"} %";
@@ -20,7 +21,7 @@
                     <ProgressRing Percent="percent ?? 0" />
                 </span>
             }
-            else if (artifact.Type is "link" or "image")
+            else if (kind is "link" or "image")
             {
                 if (ArtifactContent.Link(artifact) is { } link)
                 {

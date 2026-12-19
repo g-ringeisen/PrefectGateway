@@ -37,7 +37,37 @@ public sealed record FlowRun(
     DateTimeOffset? ExpectedStartTime,
     double? TotalRunTime = null,
     List<string>? Tags = null,
-    double? EstimatedRunTime = null);
+    double? EstimatedRunTime = null,
+    RunCreator? CreatedBy = null,
+    bool? AutoScheduled = null,
+    Guid? FlowId = null,
+    JsonObject? Parameters = null,
+    DateTimeOffset? EndTime = null,
+    int? RunCount = null,
+    string? WorkQueueName = null,
+    string? WorkPoolName = null,
+    RunState? State = null);
+
+/// <summary>État courant d'un run : seul le message (raison d'un échec, d'une annulation…) est lu ici.</summary>
+public sealed record RunState(string? Message);
+
+/// <summary>
+/// Ligne de log d'un run. <see cref="Level"/> suit les niveaux Python (10 DEBUG, 20 INFO, 30 WARNING, 40 ERROR, 50 CRITICAL),
+/// <see cref="Name"/> est le nom du logger (« prefect.flow_runs », « prefect.task_runs »…).
+/// </summary>
+public sealed record LogEntry(Guid Id, DateTimeOffset Timestamp, int Level, string? Message, string? Name, Guid? TaskRunId);
+
+/// <summary>Task run d'un run : seul son nom sert (étiquette des logs).</summary>
+public sealed record TaskRun(Guid Id, string Name);
+
+/// <summary>Réponse de Prefect à un changement d'état : "ACCEPT", "REJECT", "ABORT" ou "WAIT".</summary>
+public sealed record OrchestrationResult(string? Status, JsonObject? Details);
+
+/// <summary>
+/// Origine d'un run selon Prefect ("created_by") : <see cref="Type"/> vaut "SCHEDULE", "AUTOMATION", "USER"…,
+/// <see cref="DisplayValue"/> est le nom lisible (planification, automatisation, utilisateur Prefect Cloud).
+/// </summary>
+public sealed record RunCreator(Guid? Id, string? Type, string? DisplayValue);
 
 /// <summary>
 /// Artefact produit par un run. <see cref="Type"/> : "markdown", "table", "link", "progress", "image"…

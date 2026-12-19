@@ -161,19 +161,31 @@ public sealed class PrefectRequestGuard(
                 return Forward(body: [], forwardQueryString: false);
             }
 
-            case RouteHandling.CancelFlowRun:
+            case RouteHandling.SetFlowRunState:
             {
                 var runId = PathId(match);
-                var cancellable = await flowRunOwnership.FilterByDeploymentsAsync(workspace, [runId], scope.CancellableDeployments, ct);
-                if (!cancellable.Contains(runId))
-                {
-                    // Visible mais pas annulable : 403 ; invisible : même 404 qu'un run inexistant.
-                    var visible = await flowRunOwnership.FilterByDeploymentsAsync(workspace, [runId], scope.ViewableDeployments, ct);
-                    return visible.Contains(runId) ? Forbidden("You are not allowed to cancel this flow run.") : NotFound();
-                }
+                var run = await flowRunOwnership.FindAsync(workspace, runId, ct);
+                // Invisible, sans déploiement ou inexistant : même 404.
+                if (run?.DeploymentId is not { } deploymentId || !scope.ViewableDeployments.Contains(deploymentId))
+                    return NotFound();
 
-                var body = await request.ReadBody(ct);
-                return Forward(PrefectActionRewriter.RewriteCancelFlowRun(body, runId), forwardQueryString: false);
+                var change = PrefectActionRewriter.RewriteSetFlowRunState(await request.ReadBody(ct), runId, request.User.Id);
+                var (allowed, refusal) = change.Kind switch
+                {
+                    FlowRunStateChange.Cancel => (scope.CancellableDeployments, "You are not allowed to cancel this flow run."),
+                    FlowRunStateChange.Retry => (scope.RunnableDeployments, "You are not allowed to retry this flow run."),
+                    _ => (scope.StateChangeableDeployments, "You are not allowed to change the state of this flow run."),
+                };
+                if (!allowed.Contains(deploymentId))
+                    return Forbidden(refusal);
+
+                // Retry et état forcé passent avec force=true : la garde vérifie elle-même que le run est terminé
+                // (forcer un run en cours laisserait son infrastructure tourner).
+                if (change.Kind != FlowRunStateChange.Cancel && !run.IsFinal)
+                    return new Denied((int)HttpStatusCode.Conflict, "Only a finished flow run can be retried or have its state changed.",
+                        AuditDecision.DeniedRequest, rule.Name);
+
+                return Forward(change.Body, forwardQueryString: false);
             }
 
             default:

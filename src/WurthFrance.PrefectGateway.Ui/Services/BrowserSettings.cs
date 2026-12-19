@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace WurthFrance.PrefectGateway.Ui.Services;
@@ -42,6 +43,12 @@ public sealed class BrowserSettings(IJSRuntime js)
         SidebarCollapsed = collapsed;
         await js.InvokeVoidAsync("pg.setSidebarCollapsed", collapsed);
     }
+
+    /// <summary>Fait défiler l'élément jusqu'en bas (suivi du log d'un run).</summary>
+    public ValueTask ScrollToEndAsync(ElementReference element) => js.InvokeVoidAsync("pg.scrollToEnd", element);
+
+    /// <summary>Fait télécharger un fichier texte par le navigateur.</summary>
+    public ValueTask DownloadTextAsync(string fileName, string text) => js.InvokeVoidAsync("pg.download", fileName, text);
 
     private sealed record Snapshot(string? TimeZone, string? Theme, bool SidebarCollapsed);
 }

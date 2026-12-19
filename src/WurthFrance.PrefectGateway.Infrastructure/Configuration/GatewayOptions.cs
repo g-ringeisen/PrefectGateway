@@ -52,7 +52,7 @@ public sealed class GrantOptions
 
     public DeploymentSelectorOptions Deployments { get; set; } = new();
 
-    /// <summary>"View", "Run", "Cancel". Run et Cancel impliquent View. Vide = View.</summary>
+    /// <summary>"View", "Run", "Cancel", "ChangeState". Les trois derniers impliquent View. Vide = View.</summary>
     /// <remarks>Pas de valeur par défaut dans la liste : le binder de configuration ajouterait à la suite.</remarks>
     public List<string> Actions { get; set; } = [];
 }

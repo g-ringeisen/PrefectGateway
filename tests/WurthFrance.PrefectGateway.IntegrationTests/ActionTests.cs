@@ -7,8 +7,8 @@ using System.Text.Json;
 namespace WurthFrance.PrefectGateway.IntegrationTests;
 
 /// <summary>
-/// Lancement et annulation de runs contre un vrai Prefect (voir PrefectTestData, flux Ops) :
-/// dave peut lancer et annuler "launch", seulement lancer "run-only", seulement voir "view-only" ;
+/// Lancement, annulation, retry et état forcé de runs contre un vrai Prefect (voir PrefectTestData, flux Ops) :
+/// dave peut tout faire sur "launch" (Run, Cancel, ChangeState), seulement lancer "run-only", seulement voir "view-only" ;
 /// "hidden" lui est invisible.
 /// </summary>
 [Collection(PrefectCollection.Name)]
@@ -184,24 +184,81 @@ public sealed class ActionTests : IDisposable
     }
 
     [SkippableFact]
-    public async Task Only_a_plain_cancellation_is_accepted()
+    public async Task Only_allowed_state_changes_reach_prefect()
     {
         RequirePrefect();
         var runId = await LaunchAsync(D.OpsLaunch);
 
+        // Corps refusés quel que soit l'état du run (422).
         foreach (var body in new[]
                  {
                      Json(new { state = new { type = "CANCELLING", state_details = new { flow_run_id = D.RunOpsHidden } } }),
-                     Json(new { state = new { type = "COMPLETED" } }),
-                     Json(new { state = new { type = "CANCELLED" } }),
                      Json(new { state = new { type = "CANCELLING" }, force = true }),
+                     Json(new { state = new { type = "RUNNING" } }),
+                     Json(new { state = new { type = "SCHEDULED" } }),
                  })
         {
             var response = await PostAsync(Dave, $"flow_runs/{runId}/set_state", body);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         }
 
+        // Retry et état forcé d'un run pas encore terminé (409) : la gateway ne force jamais un run vivant.
+        foreach (var body in new[]
+                 {
+                     Json(new { state = new { type = "COMPLETED" }, force = true }),
+                     Json(new { state = new { type = "SCHEDULED", name = "AwaitingRetry" }, force = true }),
+                 })
+        {
+            var response = await PostAsync(Dave, $"flow_runs/{runId}/set_state", body);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        }
+
         Assert.Equal("SCHEDULED", (await ReadRunAsAdminAsync(runId)).GetProperty("state_type").GetString());
+    }
+
+    /// <summary>Lance un run de "launch" puis l'annule : run terminé (CANCELLED) sans worker.</summary>
+    private async Task<Guid> FinishedRunAsync()
+    {
+        var runId = await LaunchAsync(D.OpsLaunch);
+        var cancel = await PostAsync(Dave, $"flow_runs/{runId}/set_state", Json(new { state = new { type = "CANCELLING" } }));
+        Assert.True(cancel.IsSuccessStatusCode);
+        Assert.Equal("CANCELLED", (await ReadRunAsAdminAsync(runId)).GetProperty("state_type").GetString());
+        return runId;
+    }
+
+    [SkippableFact]
+    public async Task Finished_run_can_be_retried()
+    {
+        RequirePrefect();
+        var runId = await FinishedRunAsync();
+
+        // Corps du bouton Retry de l'interface Prefect.
+        var response = await PostAsync(Dave, $"flow_runs/{runId}/set_state", Json(new
+        {
+            state = new { type = "SCHEDULED", name = "AwaitingRetry", message = "Retry from the UI" },
+            force = true,
+        }));
+
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.Equal("ACCEPT", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        var run = await ReadRunAsAdminAsync(runId);
+        Assert.Equal("SCHEDULED", run.GetProperty("state_type").GetString());
+        Assert.Equal("AwaitingRetry", run.GetProperty("state_name").GetString());
+        Assert.Equal("Retry from the UI (Retry par dave via PrefectGateway)", run.GetProperty("state").GetProperty("message").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Finished_run_state_can_be_forced()
+    {
+        RequirePrefect();
+        var runId = await FinishedRunAsync();
+
+        var response = await PostAsync(Dave, $"flow_runs/{runId}/set_state", Json(new { state = new { type = "COMPLETED", message = "Traité à la main" } }));
+
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var run = await ReadRunAsAdminAsync(runId);
+        Assert.Equal("COMPLETED", run.GetProperty("state_type").GetString());
+        Assert.Equal("Traité à la main (État forcé par dave via PrefectGateway)", run.GetProperty("state").GetProperty("message").GetString());
     }
 
     [SkippableFact]

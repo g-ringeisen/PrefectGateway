@@ -89,7 +89,7 @@ public sealed class GatewayOptionsValidator : IValidateOptions<GatewayOptions>
                 {
                     if (!Enum.TryParse<DeploymentAction>(action, ignoreCase: true, out var parsed) || parsed == DeploymentAction.None
                         || !Enum.IsDefined(parsed))
-                        errors.Add($"{where} : action '{action}' inconnue (View, Run, Cancel).");
+                        errors.Add($"{where} : action '{action}' inconnue (View, Run, Cancel, ChangeState).");
                 }
                 var d = grant.Deployments;
                 if (!d.All && d.Tags.Count == 0 && d.Names.Count == 0 && d.Ids.Count == 0)
