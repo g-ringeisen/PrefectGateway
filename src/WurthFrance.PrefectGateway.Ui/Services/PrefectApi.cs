@@ -110,6 +110,57 @@ public sealed class PrefectApi(
         return latest;
     }
 
+    public Task<Deployment> GetDeploymentAsync(string workspaceId, Guid deploymentId, CancellationToken ct = default) =>
+        SendAsync<Deployment>(workspaceId, HttpMethod.Get, $"deployments/{deploymentId}", null, ct);
+
+    public Task<Flow> GetFlowAsync(string workspaceId, Guid flowId, CancellationToken ct = default) =>
+        SendAsync<Flow>(workspaceId, HttpMethod.Get, $"flows/{flowId}", null, ct);
+
+    /// <summary>Prochains runs planifiés du déploiement, du plus proche au plus lointain.</summary>
+    public Task<List<FlowRun>> GetUpcomingRunsAsync(string workspaceId, Guid deploymentId, int limit, CancellationToken ct = default) =>
+        PostAsync<List<FlowRun>>(workspaceId, "flow_runs/filter", new
+        {
+            deployments = new { id = new { any_ = new[] { deploymentId } } },
+            flow_runs = new { state = new { type = new { any_ = new[] { "SCHEDULED" } } } },
+            sort = "EXPECTED_START_TIME_ASC",
+            offset = 0,
+            limit,
+        }, ct);
+
+    /// <summary>Runs passés ou en cours du déploiement (tout sauf les planifiés), du plus récent au plus ancien.</summary>
+    public Task<List<FlowRun>> GetPastRunsAsync(string workspaceId, Guid deploymentId, int limit, CancellationToken ct = default) =>
+        PostAsync<List<FlowRun>>(workspaceId, "flow_runs/filter", new
+        {
+            deployments = new { id = new { any_ = new[] { deploymentId } } },
+            flow_runs = new { state = new { type = new { not_any_ = new[] { "SCHEDULED" } } } },
+            sort = "EXPECTED_START_TIME_DESC",
+            offset = 0,
+            limit,
+        }, ct);
+
+    /// <summary>
+    /// Artefacts du dernier run du déploiement qui en a produit (vide s'il n'y en a aucun).
+    /// Les 50 derniers artefacts suffisent à trouver ce run.
+    /// </summary>
+    public async Task<List<Artifact>> GetLatestRunArtifactsAsync(string workspaceId, Guid deploymentId, CancellationToken ct = default)
+    {
+        var artifacts = await PostAsync<List<Artifact>>(workspaceId, "artifacts/filter", new
+        {
+            deployments = new { id = new { any_ = new[] { deploymentId } } },
+            sort = "CREATED_DESC",
+            offset = 0,
+            limit = 50,
+        }, ct);
+
+        var runId = artifacts.FirstOrDefault(a => a.FlowRunId is not null)?.FlowRunId;
+        return artifacts.Where(a => a.FlowRunId == runId && runId is not null).OrderBy(a => a.Created).ToList();
+    }
+
+    /// <summary>Met en pause ou reprend la planification du déploiement (droit Run).</summary>
+    public Task SetPausedAsync(string workspaceId, Guid deploymentId, bool paused, CancellationToken ct = default) =>
+        SendAsync<JsonNode?>(workspaceId, HttpMethod.Post,
+            $"deployments/{deploymentId}/{(paused ? "pause_deployment" : "resume_deployment")}", null, ct, allowEmpty: true);
+
     /// <summary>Lance un run du déploiement, maintenant ou à la date donnée.</summary>
     public Task<FlowRun> CreateFlowRunAsync(
         string workspaceId, Guid deploymentId, JsonObject parameters, DateTimeOffset? scheduledTime, CancellationToken ct = default)
@@ -126,15 +177,22 @@ public sealed class PrefectApi(
         return PostAsync<FlowRun>(workspaceId, $"deployments/{deploymentId}/create_flow_run", body, ct);
     }
 
-    private async Task<T> PostAsync<T>(string workspaceId, string path, object body, CancellationToken ct)
+    private Task<T> PostAsync<T>(string workspaceId, string path, object body, CancellationToken ct) =>
+        SendAsync<T>(workspaceId, HttpMethod.Post, path, body, ct);
+
+    /// <param name="allowEmpty">Réponse sans corps acceptée (actions) : renvoie alors default.</param>
+    private async Task<T> SendAsync<T>(
+        string workspaceId, HttpMethod method, string path, object? body, CancellationToken ct, bool allowEmpty = false)
     {
         var user = await GetUserAsync();
-        var response = await client.SendAsync(user, workspaceId, HttpMethod.Post, path, body, ct);
+        var response = await client.SendAsync(user, workspaceId, method, path, body, ct);
         if (!response.IsSuccess)
             throw new PrefectApiException(response.StatusCode, ReadDetail(response.Body) ?? $"HTTP {response.StatusCode}");
 
+        if (allowEmpty && response.Body.Length == 0)
+            return default!;
         return JsonSerializer.Deserialize<T>(response.Body, Json)
-               ?? throw new PrefectApiException(502, "Empty response from Prefect.");
+               ?? (allowEmpty ? default! : throw new PrefectApiException(502, "Empty response from Prefect."));
     }
 
     /// <summary>"detail" d'une erreur Prefect : chaîne, ou liste d'erreurs de validation ({loc, msg}).</summary>

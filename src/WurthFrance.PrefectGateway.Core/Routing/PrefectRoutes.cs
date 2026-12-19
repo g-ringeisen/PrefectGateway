@@ -28,6 +28,8 @@ public static class PrefectRoutes
         new("deployments.read", "GET", "deployments/{id:uuid}", RouteHandling.PathDeployment, Deployment),
         new("deployments.read-by-name", "GET", "deployments/name/{flow}/{deployment}", RouteHandling.ResponseDeployment, Deployment),
         new("deployments.create-flow-run", "POST", "deployments/{id:uuid}/create_flow_run", RouteHandling.RunDeployment, Deployment),
+        new("deployments.pause", "POST", "deployments/{id:uuid}/pause_deployment", RouteHandling.PauseDeployment, Deployment),
+        new("deployments.resume", "POST", "deployments/{id:uuid}/resume_deployment", RouteHandling.PauseDeployment, Deployment),
 
         // --- Flux ---
         new("flows.filter", "POST", "flows/filter", RouteHandling.ScopedList),

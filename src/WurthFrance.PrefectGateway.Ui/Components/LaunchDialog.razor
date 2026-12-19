@@ -10,7 +10,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <form class="modal-content" @onsubmit="SubmitAsync" novalidate>
             <div class="modal-header">
-                <h2 id="launch-title" class="modal-title fs-5">Lancer @FlowName / @Deployment.Name</h2>
+                <h2 id="launch-title" class="modal-title fs-5">Lancer @Deployment.Name <span class="small fw-normal text-body-secondary">@FlowName</span></h2>
                 <button type="button" class="btn-close" aria-label="Fermer" disabled="@pending" @onclick="OnClose"></button>
             </div>
 
@@ -115,7 +115,7 @@
         try
         {
             var run = await Api.CreateFlowRunAsync(Workspace, Deployment.Id, parameters, scheduledTime);
-            Toasts.ShowSuccess(later ? "Run planifié" : "Run lancé", $"{FlowName} / {Deployment.Name} : {run.Name}");
+            Toasts.ShowSuccess(later ? "Run planifié" : "Run lancé", $"{Deployment.Name} : {run.Name}");
             await OnLaunched.InvokeAsync();
             await OnClose.InvokeAsync();
         }

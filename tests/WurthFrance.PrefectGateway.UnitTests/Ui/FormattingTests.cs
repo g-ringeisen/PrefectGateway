@@ -54,4 +54,14 @@ public class FormattingTests
         Assert.Equal("Manuel", Formatting.DescribeSchedules([]));
         Assert.Equal("Manuel", Formatting.DescribeSchedules(null));
     }
+
+    [Theory]
+    [InlineData(45.4, "45 s")]
+    [InlineData(185.0, "3 min 05 s")]
+    [InlineData(7620.0, "2 h 07 min")]
+    [InlineData(null, "")]
+    public void Durations_are_short_and_readable(double? seconds, string expected)
+    {
+        Assert.Equal(expected, Formatting.FormatDuration(seconds));
+    }
 }

@@ -1,16 +1,20 @@
-@page "/ui/{Workspace}/deployments"
-@* Liste des déploiements visibles, avec l'état de leur dernier run (rafraîchi toutes les 15 s). *@
+@page "/ui/{Workspace}/flows"
+@*
+    Liste des « flux » : pour l'utilisateur final, un flux est un déploiement Prefect.
+    On affiche le nom du déploiement, et en petit le flux Prefect qui l'exécute.
+    État du dernier run rafraîchi toutes les 15 s.
+*@
 @implements IDisposable
 @inject PrefectApi Api
 @inject BrowserSettings Browser
 
-<PageTitle>Déploiements · PrefectGateway</PageTitle>
+<PageTitle>Flux · PrefectGateway</PageTitle>
 
-<PageHeader Title="Déploiements" Meta="@(deployments is null ? null : $"{deployments.Count} visible{(deployments.Count > 1 ? "s" : "")}")">
+<PageHeader Title="Flux" Meta="@(deployments is null ? null : $"{deployments.Count} visible{(deployments.Count > 1 ? "s" : "")}")">
     <Actions>
         <div class="input-group search">
             <span class="input-group-text bg-transparent text-body-secondary"><Icon Name="search" /></span>
-            <input type="search" class="form-control" placeholder="Nom ou tag" aria-label="Filtrer les déploiements"
+            <input type="search" class="form-control" placeholder="Nom ou tag" aria-label="Filtrer les flux"
                    @bind="filter" @bind:event="oninput" />
         </div>
     </Actions>
@@ -26,8 +30,8 @@ else if (deployments is null)
 }
 else if (deployments.Count == 0)
 {
-    <EmptyState Title="Aucun déploiement accessible">
-        Vos droits ne couvrent aucun déploiement de ce workspace. Demandez l'accès à un administrateur Prefect.
+    <EmptyState Title="Aucun flux accessible">
+        Vos droits ne couvrent aucun flux de ce workspace. Demandez l'accès à un administrateur Prefect.
     </EmptyState>
 }
 else
@@ -37,7 +41,7 @@ else
         <table class="table table-hover align-top mb-0">
             <thead>
                 <tr class="small">
-                    <th class="fw-normal text-body-secondary">Flux / déploiement</th>
+                    <th class="fw-normal text-body-secondary">Flux</th>
                     <th class="fw-normal text-body-secondary">Planification</th>
                     <th class="fw-normal text-body-secondary">Dernier run</th>
                     <th><span class="visually-hidden">Actions</span></th>
@@ -50,7 +54,8 @@ else
                     var runDate = run?.StartTime ?? run?.ExpectedStartTime;
                     <tr @key="deployment.Id">
                         <td>
-                            <div><span class="fw-semibold">@flowName</span><span class="text-body-secondary"> / </span>@deployment.Name</div>
+                            <a class="fw-semibold link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover" href="@DetailUrl(deployment)">@deployment.Name</a>
+                            <div class="small text-body-secondary">@flowName</div>
                             @if (deployment.Tags is { Count: > 0 } tags)
                             {
                                 <div class="d-flex flex-wrap gap-1 mt-1">
@@ -91,7 +96,7 @@ else
                 @if (rows.Count == 0)
                 {
                     <tr>
-                        <td colspan="4" class="text-center text-body-secondary">Aucun déploiement ne correspond à « @filter ».</td>
+                        <td colspan="4" class="text-center text-body-secondary">Aucun flux ne correspond à « @filter ».</td>
                     </tr>
                 }
             </tbody>
@@ -177,7 +182,9 @@ else
         }
     }
 
-    /// <summary>Lignes affichées : filtrées par nom ou tag, triées par flux puis déploiement.</summary>
+    private string DetailUrl(Deployment deployment) => FlowDetail.Url(Workspace, deployment.Id);
+
+    /// <summary>Lignes affichées : filtrées par nom ou tag, triées par déploiement puis flux.</summary>
     private IEnumerable<(Deployment Deployment, string FlowName)> Rows()
     {
         var needle = filter.Trim();
@@ -186,8 +193,8 @@ else
             .Where(row => needle.Length == 0
                           || $"{row.FlowName}/{row.Deployment.Name}".Contains(needle, StringComparison.OrdinalIgnoreCase)
                           || (row.Deployment.Tags ?? []).Any(t => t.Contains(needle, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(row => row.FlowName, StringComparer.CurrentCulture)
-            .ThenBy(row => row.Deployment.Name, StringComparer.CurrentCulture);
+            .OrderBy(row => row.Deployment.Name, StringComparer.CurrentCulture)
+            .ThenBy(row => row.FlowName, StringComparer.CurrentCulture);
     }
 
     public void Dispose() => disposed.Cancel();

@@ -105,15 +105,16 @@ public class RouteCatalogTests
         var rules = PrefectRoutes.CreateDefault().Rules;
         var technical = new[] { "health", "hello", "admin.version", "csrf-token" };
 
-        // Les seuls POST sont des lectures (filtrage / comptage / pagination) ou les deux actions contrôlées.
+        // Les seuls POST sont des lectures (filtrage / comptage / pagination) ou les actions contrôlées.
         Assert.All(rules.Where(r => r.Method == "POST"), r =>
             Assert.True(
                 System.Text.RegularExpressions.Regex.IsMatch(r.Template, "/(filter|count|paginate)$")
-                || r.Handling is RouteHandling.RunDeployment or RouteHandling.CancelFlowRun,
+                || r.Handling is RouteHandling.RunDeployment or RouteHandling.PauseDeployment or RouteHandling.CancelFlowRun,
                 r.Name));
         Assert.Equal(
-            new[] { "deployments.create-flow-run", "flow_runs.cancel" },
-            rules.Where(r => r.Handling is RouteHandling.RunDeployment or RouteHandling.CancelFlowRun).Select(r => r.Name).Order());
+            new[] { "deployments.create-flow-run", "deployments.pause", "deployments.resume", "flow_runs.cancel" },
+            rules.Where(r => r.Handling is RouteHandling.RunDeployment or RouteHandling.PauseDeployment or RouteHandling.CancelFlowRun)
+                .Select(r => r.Name).Order());
         Assert.All(rules, r => Assert.Contains(r.Method, new[] { "GET", "POST" }));
 
         // Seules les routes techniques échappent au contrôle de portée.
@@ -128,6 +129,8 @@ public class RouteCatalogTests
     [InlineData("GET", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60", RouteHandling.ResponseFlowRun)]
     [InlineData("GET", "artifacts/my-report/latest", RouteHandling.ResponseOwnedByFlowRun)]
     [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run", RouteHandling.RunDeployment)]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/pause_deployment", RouteHandling.PauseDeployment)]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/resume_deployment", RouteHandling.PauseDeployment)]
     [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/set_state", RouteHandling.CancelFlowRun)]
     public void Default_catalog_routes_are_matched_to_their_handling(string method, string path, RouteHandling expected)
     {
@@ -137,7 +140,7 @@ public class RouteCatalogTests
     [Theory]
     [InlineData("POST", "deployments/")]                       // création
     [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/create_flow_run/bulk")]
-    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/pause_deployment")]
+    [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/schedules")]
     [InlineData("POST", "deployments/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/schedule")]
     [InlineData("POST", "flow_runs/bulk_set_state")]
     [InlineData("POST", "flow_runs/6f1c2b8e-2f0a-4c1e-9b7e-1d2c3b4a5f60/resume")]

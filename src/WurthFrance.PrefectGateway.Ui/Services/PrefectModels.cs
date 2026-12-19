@@ -14,7 +14,13 @@ public sealed record Deployment(
     bool Paused,
     List<DeploymentSchedule>? Schedules,
     JsonObject? ParameterOpenapiSchema,
-    JsonObject? Parameters);
+    JsonObject? Parameters,
+    string? Version = null,
+    string? WorkPoolName = null,
+    string? WorkQueueName = null,
+    string? Status = null,
+    DateTimeOffset? Created = null,
+    DateTimeOffset? Updated = null);
 
 /// <summary>Planification d'un déploiement ; <see cref="Schedule"/> contient "cron", "interval" ou "rrule".</summary>
 public sealed record DeploymentSchedule(bool? Active, JsonObject? Schedule);
@@ -28,7 +34,22 @@ public sealed record FlowRun(
     string? StateType,
     string? StateName,
     DateTimeOffset? StartTime,
-    DateTimeOffset? ExpectedStartTime);
+    DateTimeOffset? ExpectedStartTime,
+    double? TotalRunTime = null,
+    List<string>? Tags = null);
+
+/// <summary>
+/// Artefact produit par un run. <see cref="Type"/> : "markdown", "table", "link", "progress", "image"…
+/// <see cref="Data"/> : texte markdown, URL, pourcentage ou tableau selon le type.
+/// </summary>
+public sealed record Artifact(
+    Guid Id,
+    string? Key,
+    string? Type,
+    string? Description,
+    JsonNode? Data,
+    Guid? FlowRunId,
+    DateTimeOffset? Created);
 
 /// <summary>Workspace accessible à l'utilisateur.</summary>
 public sealed record WorkspaceSummary(string Id, string Name);

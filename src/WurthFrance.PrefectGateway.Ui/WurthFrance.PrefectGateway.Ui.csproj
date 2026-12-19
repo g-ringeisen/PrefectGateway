@@ -23,6 +23,8 @@
   <ItemGroup>
     <!-- Description des planifications cron en français (licence MIT). -->
     <PackageReference Include="CronExpressionDescriptor" Version="3.18.0" />
+    <!-- Markdown des descriptions et des artefacts (licence BSD-2), HTML brut désactivé. -->
+    <PackageReference Include="Markdig" Version="1.6.0" />
   </ItemGroup>
 
   <ItemGroup>

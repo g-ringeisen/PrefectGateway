@@ -23,7 +23,7 @@ else
     {
         var workspaces = await Api.GetWorkspacesAsync();
         if (workspaces.Count > 0)
-            Navigation.NavigateTo(WorkspaceSwitcher.DeploymentsUrl(workspaces[0].Id), replace: true);
+            Navigation.NavigateTo(WorkspaceSwitcher.FlowsUrl(workspaces[0].Id), replace: true);
         else
             noWorkspace = true;
     }

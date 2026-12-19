@@ -150,6 +150,17 @@ public sealed class PrefectRequestGuard(
                 return Forward(PrefectActionRewriter.RewriteCreateFlowRun(body, request.User.Id), forwardQueryString: false);
             }
 
+            case RouteHandling.PauseDeployment:
+            {
+                // Mettre en pause arrête les runs planifiés pour tout le monde : même droit que lancer.
+                var deploymentId = PathId(match);
+                if (!scope.ViewableDeployments.Contains(deploymentId))
+                    return NotFound();
+                if (!scope.RunnableDeployments.Contains(deploymentId))
+                    return Forbidden("You are not allowed to pause or resume this deployment.");
+                return Forward(body: [], forwardQueryString: false);
+            }
+
             case RouteHandling.CancelFlowRun:
             {
                 var runId = PathId(match);

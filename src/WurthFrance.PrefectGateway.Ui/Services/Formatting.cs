@@ -33,6 +33,19 @@ public static class Formatting
     public static string FormatFullDate(DateTimeOffset? value, TimeZoneInfo zone) =>
         value is { } date ? TimeZoneInfo.ConvertTime(date, zone).ToString("dd/MM/yyyy HH:mm:ss", French) : "";
 
+    /// <summary>Durée d'un run : « 45 s », « 3 min 05 s », « 2 h 07 min ».</summary>
+    public static string FormatDuration(double? totalSeconds)
+    {
+        if (totalSeconds is not { } value || value < 0)
+            return "";
+        var duration = TimeSpan.FromSeconds(Math.Round(value));
+        if (duration.TotalMinutes < 1)
+            return $"{duration.Seconds} s";
+        if (duration.TotalHours < 1)
+            return $"{duration.Minutes} min {duration.Seconds:00} s";
+        return $"{(int)duration.TotalHours} h {duration.Minutes:00} min";
+    }
+
     private static string Count(double value, string unit)
     {
         var n = (int)Math.Round(value, MidpointRounding.AwayFromZero);

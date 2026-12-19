@@ -1,0 +1,44 @@
+@* Liste de runs d'un flux : nom, état, date (début, ou date prévue), durée. *@
+@inject BrowserSettings Browser
+
+<div class="card overflow-x-auto">
+    <table class="table table-sm align-middle mb-0">
+        <thead>
+            <tr class="small">
+                <th class="fw-normal text-body-secondary ps-3">Run</th>
+                <th class="fw-normal text-body-secondary">État</th>
+                <th class="fw-normal text-body-secondary">@(Upcoming ? "Prévu" : "Début")</th>
+                @if (!Upcoming)
+                {
+                    <th class="fw-normal text-body-secondary text-end pe-3">Durée</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var run in Runs)
+            {
+                var date = Upcoming ? run.ExpectedStartTime : run.StartTime ?? run.ExpectedStartTime;
+                <tr @key="run.Id">
+                    <td class="ps-3">@run.Name</td>
+                    <td class="text-nowrap"><StateBadge Type="@run.StateType" Name="@run.StateName" /></td>
+                    <td class="text-nowrap small text-body-secondary" title="@Formatting.FormatFullDate(date, Browser.TimeZone)">
+                        @Formatting.FormatRunDate(date, DateTimeOffset.Now, Browser.TimeZone)
+                    </td>
+                    @if (!Upcoming)
+                    {
+                        <td class="text-nowrap small text-body-secondary text-end pe-3">
+                            @(run.StartTime is null ? "" : Formatting.FormatDuration(run.TotalRunTime))
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<FlowRun> Runs { get; set; } = [];
+
+    /// <summary>Runs planifiés : date prévue, pas de durée.</summary>
+    [Parameter] public bool Upcoming { get; set; }
+}

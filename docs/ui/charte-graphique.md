@@ -28,7 +28,7 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 ┌──────────────────────────────────────────────────────────────────────┐
 │ [logo] PrefectGateway   [Workspace ▾]              [recherche] [GR ▾] │  barre supérieure, 52 px
 ├──────────────┬───────────────────────────────────────────────────────┤
-│ Déploiements │  Titre de page                     [filtres] [action] │
+│ Flux         │  Titre de page                     [filtres] [action] │
 │ Runs         │  ┌─────────────────────────────────────────────────┐  │
 │ Artefacts    │  │ tableau / détail                                │  │
 │ ──────────── │  │                                                 │  │
@@ -43,14 +43,16 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
   workspace (masqué s'il n'y en a qu'un), recherche globale, menu utilisateur (identité, groupes,
   thème clair / sombre / système, déconnexion).
 - **Menu latéral :** réductible aux icônes ; sous 960 px il devient un tiroir ouvert par un bouton.
-- **Fil d'Ariane** sur les pages de détail : `Runs / etl-ventes / quotidien / chocolate-panda`.
+- **Fil d'Ariane** sur les pages de détail : `Flux / Chargement des ventes`.
+- **Vocabulaire :** pour l'utilisateur final, un « flux » est un déploiement Prefect. On met en avant le nom
+  du déploiement ; le nom du flux Prefect qui l'exécute est affiché en petit dessous.
 
 ### Pages
 
 | Page | Contenu | Actions |
 |---|---|---|
-| Déploiements | Flux / déploiement, tags, planification, dernier run (état + date) | Lancer (droit `Run`) |
-| Détail déploiement | Description, paramètres par défaut, planifications, derniers runs | Lancer |
+| Flux | Nom du déploiement (lien vers le détail), flux Prefect en petit, tags, planification, dernier run (état + date) | Lancer (droit `Run`) |
+| Détail d'un flux | Description (markdown), prochains runs, runs passés ; à droite : planification, informations, artefacts du dernier run qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
 | Runs | Liste filtrable : état, déploiement, période, « lancés par moi » (tag `gw-user:`) | — |
 | Détail run | En-tête (état, durée, lancé par, paramètres) ; onglets Logs, Tâches, Artefacts | Annuler le run (droit `Cancel`) |

@@ -132,6 +132,31 @@ public sealed class EntryParityTests : IDisposable
         Assert.Contains("gw-user:dave", launched.Body.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
     }
 
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task Pause_and_resume_require_the_run_right(string entry)
+    {
+        RequirePrefect();
+
+        var forbidden = await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsViewOnly}/pause_deployment");
+        Assert.Equal(403, forbidden.StatusCode);
+        Assert.Equal("You are not allowed to pause or resume this deployment.", forbidden.Detail);
+
+        var hidden = await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsHidden}/pause_deployment");
+        Assert.Equal(404, hidden.StatusCode);
+
+        try
+        {
+            Assert.Equal(200, (await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsLaunch}/pause_deployment")).StatusCode);
+            var paused = await SendAsync(entry, "dave", HttpMethod.Get, $"deployments/{D.OpsLaunch}");
+            Assert.True(paused.Body.GetProperty("paused").GetBoolean());
+        }
+        finally
+        {
+            Assert.Equal(200, (await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsLaunch}/resume_deployment")).StatusCode);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Entries))]
     public async Task Routes_outside_the_catalog_are_refused(string entry)

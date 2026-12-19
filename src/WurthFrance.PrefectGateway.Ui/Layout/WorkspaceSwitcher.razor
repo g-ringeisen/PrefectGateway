@@ -17,7 +17,7 @@
                 {
                     <button type="button" class="dropdown-item d-flex align-items-center gap-2" role="menuitemradio"
                             aria-checked="@(workspace.Id == Current)"
-                            @onclick="() => Navigation.NavigateTo(DeploymentsUrl(workspace.Id))">
+                            @onclick="() => Navigation.NavigateTo(FlowsUrl(workspace.Id))">
                         @workspace.Name
                         @if (workspace.Id == Current)
                         {
@@ -38,5 +38,5 @@
 
     private WorkspaceSummary? CurrentWorkspace => Workspaces.FirstOrDefault(w => w.Id == Current);
 
-    public static string DeploymentsUrl(string workspaceId) => $"ui/{Uri.EscapeDataString(workspaceId)}/deployments";
+    public static string FlowsUrl(string workspaceId) => $"ui/{Uri.EscapeDataString(workspaceId)}/flows";
 }

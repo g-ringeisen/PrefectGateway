@@ -39,6 +39,9 @@ public enum RouteHandling
     /// <summary>Lancement d'un run : droit Run sur le déploiement {id}, corps en liste blanche, tag d'auteur ajouté.</summary>
     RunDeployment,
 
+    /// <summary>Pause ou reprise de la planification : droit Run sur le déploiement {id}, sans corps.</summary>
+    PauseDeployment,
+
     /// <summary>Annulation d'un run : droit Cancel sur le déploiement du run {id}, seul l'état CANCELLING est accepté.</summary>
     CancelFlowRun,
 }

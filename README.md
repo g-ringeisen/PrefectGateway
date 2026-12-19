@@ -74,11 +74,12 @@ Comment la portée est appliquée, selon la route (catalogue : `src/…Core/Rout
 
 ### Actions
 
-Deux actions seulement, chacune avec son droit :
+Trois actions seulement, chacune avec son droit :
 
 | Action | Route | Droit | Contrôles |
 |---|---|---|---|
 | Lancer un run | `POST deployments/{id}/create_flow_run` | `Run` sur le déploiement | voir ci-dessous |
+| Mettre en pause / reprendre la planification | `POST deployments/{id}/pause_deployment`, `resume_deployment` | `Run` sur le déploiement | aucun corps transmis |
 | Annuler un run | `POST flow_runs/{id}/set_state` | `Cancel` sur le déploiement du run | état `CANCELLING` uniquement, `force` interdit |
 
 Objet visible sans le droit d'action : 403 explicite. Objet invisible : le même 404 qu'un objet inexistant.

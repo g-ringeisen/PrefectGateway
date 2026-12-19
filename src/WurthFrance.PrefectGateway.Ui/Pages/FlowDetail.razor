@@ -1,0 +1,282 @@
+@page "/ui/{Workspace}/flows/{DeploymentId:guid}"
+@*
+    Page d'un flux (déploiement Prefect), version simplifiée de celle de Prefect :
+    - à gauche : description, prochains runs et runs passés ;
+    - à droite : lancement, planification (pause / reprise), informations, artefacts du dernier run qui en a produit.
+    Runs et artefacts rafraîchis toutes les 15 s.
+*@
+@implements IDisposable
+@inject PrefectApi Api
+@inject BrowserSettings Browser
+@inject ToastService Toasts
+
+<PageTitle>@(deployment?.Name ?? "Flux") · PrefectGateway</PageTitle>
+
+<nav aria-label="Fil d'Ariane">
+    <ol class="breadcrumb small mb-2">
+        <li class="breadcrumb-item"><a href="@WorkspaceSwitcher.FlowsUrl(Workspace)">Flux</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@deployment?.Name</li>
+    </ol>
+</nav>
+
+@if (error is not null)
+{
+    <ErrorMessage Message="@error" />
+}
+else if (deployment is null)
+{
+    <Loading />
+}
+else
+{
+    <PageHeader Title="@deployment.Name" Meta="@flowName" />
+
+    <div class="row g-4">
+        <div class="col-lg-8 d-flex flex-column gap-4">
+            <section class="card card-body flex-grow-0">
+                @if (string.IsNullOrWhiteSpace(deployment.Description))
+                {
+                    <p class="text-body-secondary mb-0">Aucune description.</p>
+                }
+                else
+                {
+                    <div class="markdown">@MarkdownRenderer.ToHtml(deployment.Description)</div>
+                }
+            </section>
+
+            <section>
+                <h2 class="fs-6 fw-semibold">Prochains runs</h2>
+                @if (upcoming.Count == 0)
+                {
+                    <p class="small text-body-secondary mb-0">Aucun run planifié.</p>
+                }
+                else
+                {
+                    <RunTable Runs="upcoming" Upcoming="true" />
+                }
+            </section>
+
+            <section>
+                <h2 class="fs-6 fw-semibold">Runs</h2>
+                @if (past.Count == 0)
+                {
+                    <p class="small text-body-secondary mb-0">Ce flux n'a encore jamais été lancé.</p>
+                }
+                else
+                {
+                    <RunTable Runs="past" />
+                    @if (past.Count == PastLimit)
+                    {
+                        <p class="small text-body-secondary mt-2 mb-0">Les @PastLimit runs les plus récents.</p>
+                    }
+                }
+            </section>
+        </div>
+
+        <aside class="col-lg-4 d-flex flex-column gap-4">
+            @if (canRun)
+            {
+                <button type="button" class="btn btn-primary d-flex align-items-center justify-content-center gap-2"
+                        @onclick="() => launching = true">
+                    <Icon Name="play" /> Lancer
+                </button>
+            }
+
+            <section class="card card-body flex-grow-0">
+                <h2 class="fs-6 fw-semibold">Planification</h2>
+                <p class="mb-2">@Formatting.DescribeSchedules(deployment.Schedules)</p>
+                @if (deployment.Schedules is { Count: > 0 })
+                {
+                    @if (canRun)
+                    {
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="schedule-active"
+                                   checked="@(!deployment.Paused)" disabled="@pausing" @onchange="TogglePausedAsync" />
+                            <label class="form-check-label" for="schedule-active">
+                                @(deployment.Paused ? "En pause" : "Active")
+                            </label>
+                        </div>
+                        @if (pauseError is not null)
+                        {
+                            <div class="small text-danger mt-2">@pauseError</div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="small text-body-secondary mb-0">@(deployment.Paused ? "En pause" : "Active")</p>
+                    }
+                }
+            </section>
+
+            <section class="card card-body flex-grow-0">
+                <h2 class="fs-6 fw-semibold">Informations</h2>
+                <dl class="info-list small mb-0">
+                    <dt>Flux Prefect</dt>
+                    <dd>@flowName</dd>
+                    <dt>Statut</dt>
+                    <dd>@(deployment.Status switch { "READY" => "Prêt", "NOT_READY" => "Aucun worker actif", var s => s ?? "—" })</dd>
+                    @if (!string.IsNullOrEmpty(deployment.WorkPoolName))
+                    {
+                        <dt>Work pool</dt>
+                        <dd>@deployment.WorkPoolName@(string.IsNullOrEmpty(deployment.WorkQueueName) ? "" : $" / {deployment.WorkQueueName}")</dd>
+                    }
+                    @if (!string.IsNullOrEmpty(deployment.Version))
+                    {
+                        <dt>Version</dt>
+                        <dd class="text-break">@deployment.Version</dd>
+                    }
+                    <dt>Créé le</dt>
+                    <dd>@Formatting.FormatFullDate(deployment.Created, Browser.TimeZone)</dd>
+                    <dt>Modifié le</dt>
+                    <dd>@Formatting.FormatFullDate(deployment.Updated, Browser.TimeZone)</dd>
+                    @if (deployment.Tags is { Count: > 0 } tags)
+                    {
+                        <dt>Tags</dt>
+                        <dd class="d-flex flex-wrap gap-1">
+                            @foreach (var tag in tags)
+                            {
+                                <span class="badge fw-normal bg-body-secondary text-body-secondary">@tag</span>
+                            }
+                        </dd>
+                    }
+                    <dt>Identifiant</dt>
+                    <dd class="font-monospace text-break">@deployment.Id</dd>
+                </dl>
+            </section>
+
+            <section class="card card-body flex-grow-0">
+                <h2 class="fs-6 fw-semibold">Artefacts</h2>
+                @if (artifacts.Count == 0)
+                {
+                    <p class="small text-body-secondary mb-0">Aucun run n'a produit d'artefact.</p>
+                }
+                else
+                {
+                    @if (artifacts[0].Created is { } created)
+                    {
+                        <p class="small text-body-secondary" title="@Formatting.FormatFullDate(created, Browser.TimeZone)">
+                            Dernier run qui en a produit : @Formatting.FormatRunDate(created, DateTimeOffset.Now, Browser.TimeZone)
+                        </p>
+                    }
+                    <ArtifactList Artifacts="artifacts" />
+                }
+            </section>
+        </aside>
+    </div>
+
+    @if (launching)
+    {
+        <LaunchDialog Workspace="@Workspace" Deployment="deployment" FlowName="@flowName"
+                      OnClose="() => launching = false" OnLaunched="RefreshAsync" />
+    }
+}
+
+@code {
+    [Parameter] public string Workspace { get; set; } = "";
+    [Parameter] public Guid DeploymentId { get; set; }
+
+    public static string Url(string workspace, Guid deploymentId) =>
+        $"ui/{Uri.EscapeDataString(workspace)}/flows/{deploymentId}";
+
+    private const int UpcomingLimit = 3;
+    private const int PastLimit = 20;
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+
+    private (string Workspace, Guid Id)? loaded;
+    private Deployment? deployment;
+    private string flowName = "";
+    private bool canRun;
+    private List<FlowRun> upcoming = [];
+    private List<FlowRun> past = [];
+    private List<Artifact> artifacts = [];
+    private string? error;
+    private bool launching;
+    private bool pausing;
+    private string? pauseError;
+    private readonly CancellationTokenSource disposed = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == (Workspace, DeploymentId))
+            return;
+        loaded = (Workspace, DeploymentId);
+        deployment = null;
+        error = null;
+        launching = false;
+
+        try
+        {
+            var loadedDeployment = await Api.GetDeploymentAsync(Workspace, DeploymentId);
+            flowName = (await Api.GetFlowAsync(Workspace, loadedDeployment.FlowId)).Name;
+            canRun = (await Api.GetRunnableDeploymentsAsync(Workspace)).Contains(DeploymentId);
+            await LoadRunsAndArtifactsAsync(CancellationToken.None);
+            deployment = loadedDeployment;
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.Describe(ex);
+        }
+    }
+
+    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+
+    private async Task RefreshPeriodicallyAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposed.Token))
+                await InvokeAsync(RefreshAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // page fermée
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (deployment is null)
+            return;
+        try
+        {
+            await LoadRunsAndArtifactsAsync(disposed.Token);
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Erreur passagère : on garde l'affichage précédent, le prochain rafraîchissement réessaiera.
+        }
+    }
+
+    private async Task LoadRunsAndArtifactsAsync(CancellationToken ct)
+    {
+        upcoming = await Api.GetUpcomingRunsAsync(Workspace, DeploymentId, UpcomingLimit, ct);
+        past = await Api.GetPastRunsAsync(Workspace, DeploymentId, PastLimit, ct);
+        artifacts = await Api.GetLatestRunArtifactsAsync(Workspace, DeploymentId, ct);
+    }
+
+    private async Task TogglePausedAsync()
+    {
+        var pause = !deployment!.Paused;
+        pausing = true;
+        pauseError = null;
+        try
+        {
+            await Api.SetPausedAsync(Workspace, DeploymentId, pause);
+            deployment = await Api.GetDeploymentAsync(Workspace, DeploymentId);
+            upcoming = await Api.GetUpcomingRunsAsync(Workspace, DeploymentId, UpcomingLimit);
+            Toasts.ShowSuccess(pause ? "Planification en pause" : "Planification reprise", deployment.Name);
+        }
+        catch (Exception ex)
+        {
+            pauseError = ErrorMessages.Describe(ex);
+        }
+        finally
+        {
+            pausing = false;
+        }
+    }
+
+    public void Dispose() => disposed.Cancel();
+}
