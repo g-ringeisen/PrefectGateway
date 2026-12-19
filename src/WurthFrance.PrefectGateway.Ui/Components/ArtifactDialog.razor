@@ -1,0 +1,69 @@
+@* Contenu d'un artefact (markdown, tableau, texte) dans une fenêtre modale. *@
+
+@*
+    Fenêtre modale Bootstrap affichée par Blazor (classe "show") : pas de JavaScript Bootstrap.
+    Fermeture : bouton, Échap (le focus est placé dans la fenêtre à l'ouverture) ou clic en dehors.
+*@
+<div class="modal-backdrop fade show"></div>
+<div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="artifact-title"
+     @onkeydown="OnKeyDown" @onclick="OnClose">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h2 id="artifact-title" class="modal-title fs-5">@ArtifactContent.Title(Artifact)</h2>
+                <button type="button" class="btn-close" aria-label="Fermer" @ref="closeButton" @onclick="OnClose"></button>
+            </div>
+            <div class="modal-body">
+                @if (Artifact.Type == "table" && ArtifactContent.Table(Artifact) is { } table)
+                {
+                    <div class="overflow-x-auto">
+                        <table class="table table-sm table-striped mb-0">
+                            <thead>
+                                <tr>
+                                    @foreach (var column in table.Columns)
+                                    {
+                                        <th>@column</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in table.Rows)
+                                {
+                                    <tr>
+                                        @foreach (var cell in row)
+                                        {
+                                            <td>@cell</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (Artifact.Type == "markdown")
+                {
+                    <div class="markdown">@MarkdownRenderer.ToHtml(ArtifactContent.Text(Artifact))</div>
+                }
+                else
+                {
+                    <pre class="mb-0 small">@ArtifactContent.Text(Artifact)</pre>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Artifact Artifact { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference closeButton;
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await closeButton.FocusAsync();
+    }
+}

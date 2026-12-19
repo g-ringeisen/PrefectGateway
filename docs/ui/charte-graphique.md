@@ -51,8 +51,8 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 
 | Page | Contenu | Actions |
 |---|---|---|
-| Flux | Nom du déploiement (lien vers le détail), flux Prefect en petit, tags, planification, dernier run (état + date) | Lancer (droit `Run`) |
-| Détail d'un flux | Description (markdown), prochains runs, runs passés ; à droite : planification, informations, artefacts du dernier run qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
+| Flux | Nom du déploiement (lien vers le détail), flux Prefect en petit, tags, planification, dernier run (état + date), un picto par artefact du dernier run qui en a produit | Lancer (droit `Run`) |
+| Détail d'un flux | Description (markdown), prochains runs, runs passés (avec un picto par artefact produit) ; à droite : planification, informations, artefacts du dernier run qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
 | Runs | Liste filtrable : état, déploiement, période, « lancés par moi » (tag `gw-user:`) | — |
 | Détail run | En-tête (état, durée, lancé par, paramètres) ; onglets Logs, Tâches, Artefacts | Annuler le run (droit `Cancel`) |
@@ -194,3 +194,15 @@ Fichiers attendus dans le dossier de marque :
 - Contraste ≥ 4,5:1 pour le texte, dans les deux modes.
 - Navigation complète au clavier, anneau de focus toujours visible.
 - Respect de `prefers-reduced-motion` (pas d'animation de l'icône « En cours »).
+
+### Pictos d'artefacts
+
+Un picto par artefact, le titre en infobulle (au-delà de 6 dans la liste des flux : « +N », lien vers la page du flux).
+
+| Type | Picto | Clic |
+|---|---|---|
+| `progress` | jauge | aucun ; le pourcentage est dans l'infobulle |
+| `link`, `image` | lien externe / image | ouvre l'adresse (http/https) dans un nouvel onglet |
+| `table` | tableau | ouvre le tableau dans une fenêtre |
+| `markdown` et autres | document | ouvre le contenu dans une fenêtre |
+

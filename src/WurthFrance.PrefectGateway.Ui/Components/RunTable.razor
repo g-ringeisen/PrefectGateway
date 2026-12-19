@@ -1,4 +1,4 @@
-@* Liste de runs d'un flux : nom, état, date (début, ou date prévue), durée. *@
+@* Liste de runs d'un flux : nom, état, date (début, ou date prévue), durée, artefacts produits. *@
 @inject BrowserSettings Browser
 
 <div class="card overflow-x-auto">
@@ -10,7 +10,8 @@
                 <th class="fw-normal text-body-secondary">@(Upcoming ? "Prévu" : "Début")</th>
                 @if (!Upcoming)
                 {
-                    <th class="fw-normal text-body-secondary text-end pe-3">Durée</th>
+                    <th class="fw-normal text-body-secondary text-end">Durée</th>
+                    <th class="fw-normal text-body-secondary pe-3">Artefacts</th>
                 }
             </tr>
         </thead>
@@ -26,8 +27,11 @@
                     </td>
                     @if (!Upcoming)
                     {
-                        <td class="text-nowrap small text-body-secondary text-end pe-3">
+                        <td class="text-nowrap small text-body-secondary text-end">
                             @(run.StartTime is null ? "" : Formatting.FormatDuration(run.TotalRunTime))
+                        </td>
+                        <td class="pe-3 py-1">
+                            <ArtifactIcons Artifacts="@(Artifacts?.GetValueOrDefault(run.Id) ?? [])" Max="8" />
                         </td>
                     }
                 </tr>
@@ -41,4 +45,7 @@
 
     /// <summary>Runs planifiés : date prévue, pas de durée.</summary>
     [Parameter] public bool Upcoming { get; set; }
+
+    /// <summary>Artefacts par run (runs passés seulement).</summary>
+    [Parameter] public IReadOnlyDictionary<Guid, List<Artifact>>? Artifacts { get; set; }
 }

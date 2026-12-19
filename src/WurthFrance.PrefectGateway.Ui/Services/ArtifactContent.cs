@@ -107,6 +107,16 @@ public static partial class ArtifactContent
         var other => other.ToJsonString(),
     };
 
+    /// <summary>Icône du type d'artefact (voir Icon.razor).</summary>
+    public static string Icon(Artifact artifact) => artifact.Type switch
+    {
+        "progress" => "gauge",
+        "link" => "external-link",
+        "table" => "table",
+        "image" => "image",
+        _ => "file-text",
+    };
+
     /// <summary>Titre affiché : description, sinon clé, sinon type.</summary>
     public static string Title(Artifact artifact) =>
         FirstLine(artifact.Description) ?? artifact.Key ?? artifact.Type ?? "Artefact";

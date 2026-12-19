@@ -54,4 +54,37 @@ public class ArtifactContentTests
         Assert.Contains("<strong>gras</strong>", html);
         Assert.DoesNotContain("<script>", html);
     }
+
+    [Fact]
+    public void Each_deployment_keeps_only_the_artifacts_of_its_latest_run()
+    {
+        Guid deploymentA = Guid.NewGuid(), deploymentB = Guid.NewGuid();
+        Guid oldRunA = Guid.NewGuid(), newRunA = Guid.NewGuid(), runB = Guid.NewGuid(), unknownRun = Guid.NewGuid();
+        var t = DateTimeOffset.UtcNow;
+        Artifact At(Guid run, int minutes, string key) => new(Guid.NewGuid(), key, "markdown", null, null, run, t.AddMinutes(minutes));
+
+        // Du plus récent au plus ancien, comme Prefect les renvoie (sort CREATED_DESC).
+        var newestFirst = new[]
+        {
+            At(newRunA, 5, "a2"), At(runB, 4, "b1"), At(newRunA, 3, "a1"), At(unknownRun, 2, "x"), At(oldRunA, 1, "old"),
+        };
+        var deploymentOfRun = new Dictionary<Guid, Guid> { [oldRunA] = deploymentA, [newRunA] = deploymentA, [runB] = deploymentB };
+
+        var result = PrefectApi.LatestRunArtifactsByDeployment(newestFirst, deploymentOfRun);
+
+        Assert.Equal(["a1", "a2"], result[deploymentA].Select(a => a.Key));
+        Assert.Equal(["b1"], result[deploymentB].Select(a => a.Key));
+        Assert.Equal(2, result.Count);
+    }
+
+    [Theory]
+    [InlineData("progress", "gauge")]
+    [InlineData("link", "external-link")]
+    [InlineData("table", "table")]
+    [InlineData("markdown", "file-text")]
+    [InlineData("result", "file-text")]
+    public void Each_type_has_its_icon(string type, string icon)
+    {
+        Assert.Equal(icon, ArtifactContent.Icon(Make(type, null)));
+    }
 }

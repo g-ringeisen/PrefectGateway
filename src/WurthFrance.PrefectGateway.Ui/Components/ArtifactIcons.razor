@@ -1,0 +1,54 @@
+@*
+    Artefacts d'un run en version compacte : un picto par artefact, le titre en infobulle.
+    - progression : le pourcentage dans l'infobulle ;
+    - lien, image : ouvre l'adresse dans un nouvel onglet ;
+    - markdown, tableau et autres : ouvre le contenu dans une fenêtre.
+    Au-delà de Max pictos, un « +N » mène à MoreUrl (page du flux).
+*@
+
+@if (Artifacts.Count > 0)
+{
+    <span class="artifact-icons d-inline-flex flex-wrap align-items-center gap-1">
+        @foreach (var artifact in Artifacts.Take(Max))
+        {
+            var title = ArtifactContent.Title(artifact);
+            if (artifact.Type == "progress")
+            {
+                var percent = ArtifactContent.Progress(artifact);
+                <span class="artifact-icon" title="@($"{title} : {percent?.ToString("0") ?? "?"} %")" role="img"
+                      aria-label="@($"{title} : {percent?.ToString("0") ?? "?"} %")">
+                    <Icon Name="gauge" />
+                </span>
+            }
+            else if (artifact.Type is "link" or "image" && ArtifactContent.Link(artifact) is { } link)
+            {
+                <a class="artifact-icon" href="@link.Url" target="_blank" rel="noopener noreferrer" title="@title" aria-label="@title">
+                    <Icon Name="@ArtifactContent.Icon(artifact)" />
+                </a>
+            }
+            else
+            {
+                <button type="button" class="artifact-icon" title="@title" aria-label="@title" @onclick="() => opened = artifact">
+                    <Icon Name="@ArtifactContent.Icon(artifact)" />
+                </button>
+            }
+        }
+        @if (Artifacts.Count > Max)
+        {
+            <a class="small text-body-secondary" href="@MoreUrl" title="Voir tous les artefacts">+@(Artifacts.Count - Max)</a>
+        }
+    </span>
+}
+
+@if (opened is { } shown)
+{
+    <ArtifactDialog Artifact="shown" OnClose="() => opened = null" />
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Artifact> Artifacts { get; set; } = [];
+    [Parameter] public int Max { get; set; } = 6;
+    [Parameter] public string? MoreUrl { get; set; }
+
+    private Artifact? opened;
+}

@@ -2,7 +2,7 @@
 @*
     Liste des « flux » : pour l'utilisateur final, un flux est un déploiement Prefect.
     On affiche le nom du déploiement, et en petit le flux Prefect qui l'exécute.
-    État du dernier run rafraîchi toutes les 15 s.
+    État du dernier run et artefacts du dernier run qui en a produit, rafraîchis toutes les 15 s.
 *@
 @implements IDisposable
 @inject PrefectApi Api
@@ -44,6 +44,7 @@ else
                     <th class="fw-normal text-body-secondary">Flux</th>
                     <th class="fw-normal text-body-secondary">Planification</th>
                     <th class="fw-normal text-body-secondary">Dernier run</th>
+                    <th class="fw-normal text-body-secondary">Artefacts</th>
                     <th><span class="visually-hidden">Actions</span></th>
                 </tr>
             </thead>
@@ -82,6 +83,9 @@ else
                                 </span>
                             }
                         </td>
+                        <td class="py-1 align-middle">
+                            <ArtifactIcons Artifacts="@latestArtifacts.GetValueOrDefault(deployment.Id, [])" MoreUrl="@DetailUrl(deployment)" />
+                        </td>
                         <td class="text-end py-1 align-middle">
                             @if (runnable.Contains(deployment.Id))
                             {
@@ -96,7 +100,7 @@ else
                 @if (rows.Count == 0)
                 {
                     <tr>
-                        <td colspan="4" class="text-center text-body-secondary">Aucun flux ne correspond à « @filter ».</td>
+                        <td colspan="5" class="text-center text-body-secondary">Aucun flux ne correspond à « @filter ».</td>
                     </tr>
                 }
             </tbody>
@@ -119,6 +123,7 @@ else
     private List<Deployment>? deployments;
     private Dictionary<Guid, string> flowNames = [];
     private Dictionary<Guid, FlowRun> latestRuns = [];
+    private Dictionary<Guid, List<Artifact>> latestArtifacts = [];
     private IReadOnlySet<Guid> runnable = new HashSet<Guid>();
     private string filter = "";
     private string? error;
@@ -142,6 +147,7 @@ else
             flowNames = flows.ToDictionary(f => f.Id, f => f.Name);
             runnable = await Api.GetRunnableDeploymentsAsync(Workspace);
             latestRuns = await Api.GetLatestRunsAsync(Workspace, list.Select(d => d.Id));
+            latestArtifacts = await Api.GetLatestArtifactsByDeploymentAsync(Workspace, list.Select(d => d.Id));
             deployments = list;
         }
         catch (Exception ex)
@@ -174,6 +180,7 @@ else
         try
         {
             latestRuns = await Api.GetLatestRunsAsync(Workspace, deployments.Select(d => d.Id), disposed.Token);
+            latestArtifacts = await Api.GetLatestArtifactsByDeploymentAsync(Workspace, deployments.Select(d => d.Id), disposed.Token);
             StateHasChanged();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -64,7 +64,7 @@ else
                 }
                 else
                 {
-                    <RunTable Runs="past" />
+                    <RunTable Runs="past" Artifacts="runArtifacts" />
                     @if (past.Count == PastLimit)
                     {
                         <p class="small text-body-secondary mt-2 mb-0">Les @PastLimit runs les plus récents.</p>
@@ -189,6 +189,7 @@ else
     private List<FlowRun> upcoming = [];
     private List<FlowRun> past = [];
     private List<Artifact> artifacts = [];
+    private Dictionary<Guid, List<Artifact>> runArtifacts = [];
     private string? error;
     private bool launching;
     private bool pausing;
@@ -254,6 +255,7 @@ else
         upcoming = await Api.GetUpcomingRunsAsync(Workspace, DeploymentId, UpcomingLimit, ct);
         past = await Api.GetPastRunsAsync(Workspace, DeploymentId, PastLimit, ct);
         artifacts = await Api.GetLatestRunArtifactsAsync(Workspace, DeploymentId, ct);
+        runArtifacts = await Api.GetArtifactsByRunAsync(Workspace, past.Select(r => r.Id), ct);
     }
 
     private async Task TogglePausedAsync()

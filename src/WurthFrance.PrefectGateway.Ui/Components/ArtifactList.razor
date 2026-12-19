@@ -44,81 +44,13 @@
 
 @if (opened is { } shown)
 {
-    @*
-        Fenêtre modale Bootstrap affichée par Blazor (classe "show") : pas de JavaScript Bootstrap.
-        Fermeture : bouton, Échap (le focus est placé dans la fenêtre à l'ouverture) ou clic en dehors.
-    *@
-    <div class="modal-backdrop fade show"></div>
-    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="artifact-title"
-         @onkeydown="@(e => { if (e.Key == "Escape") Close(); })" @onclick="Close">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
-            <div class="modal-content" @onclick:stopPropagation="true">
-                <div class="modal-header">
-                    <h2 id="artifact-title" class="modal-title fs-5">@ArtifactContent.Title(shown)</h2>
-                    <button type="button" class="btn-close" aria-label="Fermer" @ref="closeButton" @onclick="Close"></button>
-                </div>
-                <div class="modal-body">
-                    @if (shown.Type == "table" && ArtifactContent.Table(shown) is { } table)
-                    {
-                        <div class="overflow-x-auto">
-                            <table class="table table-sm table-striped mb-0">
-                                <thead>
-                                    <tr>
-                                        @foreach (var column in table.Columns)
-                                        {
-                                            <th>@column</th>
-                                        }
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var row in table.Rows)
-                                    {
-                                        <tr>
-                                            @foreach (var cell in row)
-                                            {
-                                                <td>@cell</td>
-                                            }
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                    else if (shown.Type == "markdown")
-                    {
-                        <div class="markdown">@MarkdownRenderer.ToHtml(ArtifactContent.Text(shown))</div>
-                    }
-                    else
-                    {
-                        <pre class="mb-0 small">@ArtifactContent.Text(shown)</pre>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
+    <ArtifactDialog Artifact="shown" OnClose="() => opened = null" />
 }
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<Artifact> Artifacts { get; set; } = [];
 
     private Artifact? opened;
-    private ElementReference closeButton;
-    private bool focusPending;
 
-    private void Open(Artifact artifact)
-    {
-        opened = artifact;
-        focusPending = true;
-    }
-
-    private void Close() => opened = null;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (focusPending && opened is not null)
-        {
-            focusPending = false;
-            await closeButton.FocusAsync();
-        }
-    }
+    private void Open(Artifact artifact) => opened = artifact;
 }

@@ -156,6 +156,83 @@ public sealed class PrefectApi(
         return artifacts.Where(a => a.FlowRunId == runId && runId is not null).OrderBy(a => a.Created).ToList();
     }
 
+    /// <summary>
+    /// Pour chaque déploiement donné, les artefacts de son dernier run qui en a produit.
+    /// Deux appels à Prefect quel que soit le nombre de déploiements : les 200 artefacts les plus récents,
+    /// puis les runs qui les ont produits (pour connaître leur déploiement).
+    /// Un déploiement dont les derniers artefacts sont plus anciens que ces 200-là n'en affiche pas.
+    /// </summary>
+    public async Task<Dictionary<Guid, List<Artifact>>> GetLatestArtifactsByDeploymentAsync(
+        string workspaceId, IEnumerable<Guid> deploymentIds, CancellationToken ct = default)
+    {
+        var ids = deploymentIds.Distinct().ToArray();
+        if (ids.Length == 0)
+            return [];
+
+        var artifacts = await PostAsync<List<Artifact>>(workspaceId, "artifacts/filter", new
+        {
+            deployments = new { id = new { any_ = ids } },
+            sort = "CREATED_DESC",
+            offset = 0,
+            limit = PageSize,
+        }, ct);
+
+        var runIds = artifacts.Select(a => a.FlowRunId).OfType<Guid>().Distinct().ToArray();
+        if (runIds.Length == 0)
+            return [];
+        var runs = await PostAsync<List<FlowRun>>(workspaceId, "flow_runs/filter", new
+        {
+            flow_runs = new { id = new { any_ = runIds } },
+            offset = 0,
+            limit = PageSize,
+        }, ct);
+
+        var deploymentOfRun = runs
+            .Where(r => r.DeploymentId is not null)
+            .ToDictionary(r => r.Id, r => r.DeploymentId!.Value);
+        return LatestRunArtifactsByDeployment(artifacts, deploymentOfRun);
+    }
+
+    /// <summary>
+    /// Regroupe des artefacts (du plus récent au plus ancien) par déploiement, en ne gardant que ceux du
+    /// run le plus récent de chaque déploiement, dans leur ordre de création.
+    /// </summary>
+    internal static Dictionary<Guid, List<Artifact>> LatestRunArtifactsByDeployment(
+        IEnumerable<Artifact> newestFirst, IReadOnlyDictionary<Guid, Guid> deploymentOfRun)
+    {
+        var latestRun = new Dictionary<Guid, Guid>(); // déploiement → run
+        var byRun = new Dictionary<Guid, List<Artifact>>();
+        foreach (var artifact in newestFirst)
+        {
+            if (artifact.FlowRunId is not { } runId || !deploymentOfRun.TryGetValue(runId, out var deploymentId))
+                continue;
+            latestRun.TryAdd(deploymentId, runId);
+            if (latestRun[deploymentId] == runId)
+                (byRun.TryGetValue(runId, out var list) ? list : byRun[runId] = []).Add(artifact);
+        }
+        return latestRun.ToDictionary(e => e.Key, e => Enumerable.Reverse(byRun[e.Value]).ToList());
+    }
+
+    /// <summary>Artefacts des runs donnés, regroupés par run, dans leur ordre de création (un seul appel).</summary>
+    public async Task<Dictionary<Guid, List<Artifact>>> GetArtifactsByRunAsync(
+        string workspaceId, IEnumerable<Guid> runIds, CancellationToken ct = default)
+    {
+        var ids = runIds.Distinct().ToArray();
+        if (ids.Length == 0)
+            return [];
+        var artifacts = await PostAsync<List<Artifact>>(workspaceId, "artifacts/filter", new
+        {
+            flow_runs = new { id = new { any_ = ids } },
+            sort = "CREATED_DESC",
+            offset = 0,
+            limit = PageSize,
+        }, ct);
+        return artifacts
+            .Where(a => a.FlowRunId is not null)
+            .GroupBy(a => a.FlowRunId!.Value)
+            .ToDictionary(g => g.Key, g => g.Reverse().ToList());
+    }
+
     /// <summary>Met en pause ou reprend la planification du déploiement (droit Run).</summary>
     public Task SetPausedAsync(string workspaceId, Guid deploymentId, bool paused, CancellationToken ct = default) =>
         SendAsync<JsonNode?>(workspaceId, HttpMethod.Post,
