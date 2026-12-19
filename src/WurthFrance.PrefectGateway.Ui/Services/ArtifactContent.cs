@@ -107,11 +107,17 @@ public static partial class ArtifactContent
         var other => other.ToJsonString(),
     };
 
+    /// <summary>
+    /// Artefact à montrer à l'utilisateur. Les enregistrements de résultats de Prefect (type vide ou "result",
+    /// chemins de stockage internes) ne sont pas des artefacts métier : ils sont masqués.
+    /// </summary>
+    public static bool IsDisplayable(Artifact artifact) => artifact.Type is { Length: > 0 } and not "result";
+
     /// <summary>Icône du type d'artefact (voir Icon.razor).</summary>
     public static string Icon(Artifact artifact) => artifact.Type switch
     {
         "progress" => "gauge",
-        "link" => "external-link",
+        "link" => "link",
         "table" => "table",
         "image" => "image",
         _ => "file-text",

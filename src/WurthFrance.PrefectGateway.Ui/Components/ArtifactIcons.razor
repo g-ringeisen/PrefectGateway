@@ -1,7 +1,7 @@
 @*
     Artefacts d'un run en version compacte : un picto par artefact, le titre en infobulle.
-    - progression : le pourcentage dans l'infobulle ;
-    - lien, image : ouvre l'adresse dans un nouvel onglet ;
+    - progression : jauge circulaire, le pourcentage dans l'infobulle ;
+    - lien, image : ouvre l'adresse dans un nouvel onglet (jamais de fenêtre ; adresse illisible : picto inactif) ;
     - markdown, tableau et autres : ouvre le contenu dans une fenêtre.
     Au-delà de Max pictos, un « +N » mène à MoreUrl (page du flux).
 *@
@@ -15,16 +15,26 @@
             if (artifact.Type == "progress")
             {
                 var percent = ArtifactContent.Progress(artifact);
-                <span class="artifact-icon" title="@($"{title} : {percent?.ToString("0") ?? "?"} %")" role="img"
-                      aria-label="@($"{title} : {percent?.ToString("0") ?? "?"} %")">
-                    <Icon Name="gauge" />
+                var label = $"{title} : {percent?.ToString("0") ?? "?"} %";
+                <span class="artifact-icon" title="@label" role="img" aria-label="@label">
+                    <ProgressRing Percent="percent ?? 0" />
                 </span>
             }
-            else if (artifact.Type is "link" or "image" && ArtifactContent.Link(artifact) is { } link)
+            else if (artifact.Type is "link" or "image")
             {
-                <a class="artifact-icon" href="@link.Url" target="_blank" rel="noopener noreferrer" title="@title" aria-label="@title">
-                    <Icon Name="@ArtifactContent.Icon(artifact)" />
-                </a>
+                if (ArtifactContent.Link(artifact) is { } link)
+                {
+                    <a class="artifact-icon" href="@link.Url" target="_blank" rel="noopener noreferrer"
+                       title="@($"{title} ({link.Url})")" aria-label="@title">
+                        <Icon Name="@ArtifactContent.Icon(artifact)" />
+                    </a>
+                }
+                else
+                {
+                    <span class="artifact-icon opacity-50" title="@($"{title} : adresse non prise en charge")" role="img" aria-label="@title">
+                        <Icon Name="@ArtifactContent.Icon(artifact)" />
+                    </span>
+                }
             }
             else
             {

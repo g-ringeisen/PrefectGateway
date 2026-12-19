@@ -146,6 +146,7 @@ public sealed class PrefectApi(
             limit = 50,
         }, ct);
 
+        artifacts.RemoveAll(a => !ArtifactContent.IsDisplayable(a));
         var runId = artifacts.FirstOrDefault(a => a.FlowRunId is not null)?.FlowRunId;
         return artifacts.Where(a => a.FlowRunId == runId && runId is not null).OrderBy(a => a.Created).ToList();
     }
@@ -171,6 +172,7 @@ public sealed class PrefectApi(
             limit = PageSize,
         }, ct);
 
+        artifacts.RemoveAll(a => !ArtifactContent.IsDisplayable(a));
         var runIds = artifacts.Select(a => a.FlowRunId).OfType<Guid>().Distinct().ToArray();
         if (runIds.Length == 0)
             return [];
@@ -222,7 +224,7 @@ public sealed class PrefectApi(
             limit = PageSize,
         }, ct);
         return artifacts
-            .Where(a => a.FlowRunId is not null)
+            .Where(a => a.FlowRunId is not null && ArtifactContent.IsDisplayable(a))
             .GroupBy(a => a.FlowRunId!.Value)
             .ToDictionary(g => g.Key, g => g.Reverse().ToList());
     }

@@ -1,0 +1,19 @@
+@using System.Globalization
+@*
+    Jauge circulaire d'une progression (0 à 100), en SVG.
+    Le cercle a une circonférence de 100 (rayon 15,9155) : la longueur du trait vaut directement le pourcentage.
+*@
+<svg class="progress-ring" width="@Size" height="@Size" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+    <circle cx="18" cy="18" r="15.9155" fill="none" stroke-width="5" class="progress-ring-track" />
+    @if (Percent > 0)
+    {
+        <circle cx="18" cy="18" r="15.9155" fill="none" stroke-width="5" class="progress-ring-value"
+                stroke-dasharray="@($"{Math.Clamp(Percent, 0, 100).ToString("0.#", CultureInfo.InvariantCulture)} 100")"
+                transform="rotate(-90 18 18)" />
+    }
+</svg>
+
+@code {
+    [Parameter] public double Percent { get; set; }
+    [Parameter] public int Size { get; set; } = 18;
+}

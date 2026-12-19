@@ -274,3 +274,7 @@ html, body { height: 100%; }
     background: transparent; color: var(--bs-secondary-color);
 }
 a.artifact-icon:hover, button.artifact-icon:hover { color: var(--bs-body-color); background: var(--bs-tertiary-bg); }
+
+/* Jauge circulaire (progression) : piste neutre, valeur dans la couleur du texte. */
+.progress-ring-track { stroke: var(--bs-border-color); }
+.progress-ring-value { stroke: var(--bs-body-color); stroke-linecap: butt; }

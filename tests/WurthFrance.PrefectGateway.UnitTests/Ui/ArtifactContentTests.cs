@@ -79,12 +79,20 @@ public class ArtifactContentTests
 
     [Theory]
     [InlineData("progress", "gauge")]
-    [InlineData("link", "external-link")]
+    [InlineData("link", "link")]
     [InlineData("table", "table")]
     [InlineData("markdown", "file-text")]
     [InlineData("result", "file-text")]
     public void Each_type_has_its_icon(string type, string icon)
     {
         Assert.Equal(icon, ArtifactContent.Icon(Make(type, null)));
+    }
+
+    [Fact]
+    public void Prefect_result_records_are_not_shown()
+    {
+        Assert.False(ArtifactContent.IsDisplayable(Make(null!, JsonValue.Create("storage"))));
+        Assert.False(ArtifactContent.IsDisplayable(Make("result", null)));
+        Assert.True(ArtifactContent.IsDisplayable(Make("progress", JsonValue.Create(50))));
     }
 }

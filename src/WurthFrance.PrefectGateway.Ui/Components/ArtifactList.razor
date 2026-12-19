@@ -1,7 +1,7 @@
 @*
     Artefacts d'un run, en colonne étroite :
     - progression : barre Bootstrap ;
-    - lien : lien externe, ouvert dans un nouvel onglet ;
+    - lien, image : ouvert dans un nouvel onglet (jamais de fenêtre) ;
     - markdown, tableau et autres : une icône et un titre ; le contenu s'ouvre dans une fenêtre.
 *@
 
@@ -22,12 +22,22 @@
                     </div>
                     break;
 
-                case "link" when ArtifactContent.Link(artifact) is { } link:
-                    <a href="@link.Url" target="_blank" rel="noopener noreferrer" class="d-inline-flex align-items-center gap-2"
-                       title="@(artifact.Description ?? link.Url)">
-                        <Icon Name="external-link" />
-                        <span class="text-break">@link.Text</span>
-                    </a>
+                case "link" or "image":
+                    if (ArtifactContent.Link(artifact) is { } link)
+                    {
+                        <a href="@link.Url" target="_blank" rel="noopener noreferrer" class="d-inline-flex align-items-center gap-2"
+                           title="@link.Url">
+                            <Icon Name="@ArtifactContent.Icon(artifact)" />
+                            <span class="text-break">@(artifact.Type == "link" ? link.Text : ArtifactContent.Title(artifact))</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="d-inline-flex align-items-center gap-2 text-body-secondary" title="Adresse non prise en charge">
+                            <Icon Name="@ArtifactContent.Icon(artifact)" />
+                            <span class="text-break">@ArtifactContent.Title(artifact)</span>
+                        </span>
+                    }
                     break;
 
                 default:
