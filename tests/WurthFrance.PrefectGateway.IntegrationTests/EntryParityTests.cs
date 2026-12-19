@@ -1,0 +1,156 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using WurthFrance.PrefectGateway.Core.Identity;
+using WurthFrance.PrefectGateway.Infrastructure.Prefect;
+
+namespace WurthFrance.PrefectGateway.IntegrationTests;
+
+/// <summary>
+/// Matrice commune aux deux entrées de la gateway (voir docs/architecture.md) :
+/// - "proxy" : le client Python, en HTTP, avec une clé API (GatewayProxyHandler) ;
+/// - "ui"    : l'interface web, en mémoire (GuardedPrefectClient).
+/// Chaque scénario est joué par les deux entrées et doit donner exactement le même résultat :
+/// même code HTTP, même message, mêmes objets visibles. Un écart = une entrée qui contourne ou
+/// interprète la garde différemment.
+///
+/// Nouveau scénario de droits : l'ajouter ici plutôt que dans un test propre à une entrée.
+/// Données : voir PrefectTestData et GatewayFactory.
+/// </summary>
+[Collection(PrefectCollection.Name)]
+public sealed class EntryParityTests : IDisposable
+{
+    public const string Proxy = "proxy";
+    public const string Ui = "ui";
+    public static TheoryData<string> Entries => [Proxy, Ui];
+
+    /// <summary>Mêmes utilisateurs pour les deux entrées : identité de la clé API = identité de l'UI.</summary>
+    private static readonly Dictionary<string, (string ApiKey, GatewayUser User)> Users = new()
+    {
+        ["alice"] = (GatewayFactory.AliceKey, new GatewayUser("alice", "Alice", new HashSet<string> { "finance" })),
+        ["carol"] = (GatewayFactory.CarolKey, new GatewayUser("carol", "Carol", new HashSet<string>())),
+        ["dave"] = (GatewayFactory.DaveKey, new GatewayUser("dave", "Dave", new HashSet<string>())),
+    };
+
+    private readonly PrefectServerFixture _prefect;
+    private readonly GatewayFactory _factory;
+    private PrefectTestData D => _prefect.Data;
+
+    public EntryParityTests(PrefectServerFixture prefect)
+    {
+        _prefect = prefect;
+        _factory = new GatewayFactory(prefect);
+    }
+
+    public void Dispose() => _factory.Dispose();
+
+    private void RequirePrefect() => Skip.If(_prefect.SkipReason is not null, _prefect.SkipReason);
+
+    private sealed record Result(int StatusCode, JsonElement Body)
+    {
+        public string? Detail => Body.GetProperty("detail").GetString();
+    }
+
+    /// <summary>Envoie la même requête Prefect par l'entrée choisie.</summary>
+    private async Task<Result> SendAsync(string entry, string user, HttpMethod method, string path,
+        object? body = null, string workspace = "test")
+    {
+        int status;
+        byte[] content;
+
+        if (entry == Ui)
+        {
+            var client = _factory.Services.GetRequiredService<GuardedPrefectClient>();
+            var response = await client.SendAsync(Users[user].User, workspace, method, path, body, CancellationToken.None);
+            (status, content) = (response.StatusCode, response.Body);
+        }
+        else
+        {
+            using var client = _factory.CreateClientWithKey(Users[user].ApiKey);
+            using var request = new HttpRequestMessage(method, $"/api/workspaces/{workspace}/{path}");
+            if (body is not null)
+                request.Content = JsonContent.Create(body);
+            using var response = await client.SendAsync(request);
+            (status, content) = ((int)response.StatusCode, await response.Content.ReadAsByteArrayAsync());
+        }
+
+        return new Result(status, content.Length == 0 ? default : JsonDocument.Parse(content).RootElement.Clone());
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task Lists_are_restricted_to_the_user_scope(string entry)
+    {
+        RequirePrefect();
+
+        // Tentative d'élargissement : demander un déploiement interdit en "or_".
+        var result = await SendAsync(entry, "alice", HttpMethod.Post, "deployments/filter",
+            new { deployments = new { @operator = "or_", id = new { any_ = new[] { D.Internal, D.FinanceDaily } } } });
+
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal([D.FinanceDaily], result.Body.EnumerateArray().Select(e => e.GetProperty("id").GetGuid()));
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task Objects_outside_scope_are_not_found(string entry)
+    {
+        RequirePrefect();
+
+        var result = await SendAsync(entry, "alice", HttpMethod.Get, $"deployments/{D.Payroll}");
+
+        Assert.Equal(404, result.StatusCode);
+        Assert.Equal("Deployment not found.", result.Detail);
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task Responses_are_checked_after_the_call(string entry)
+    {
+        RequirePrefect();
+
+        // Un run se lit par son id : la gateway vérifie dans la réponse qu'il appartient à un déploiement autorisé.
+        Assert.Equal(200, (await SendAsync(entry, "alice", HttpMethod.Get, $"flow_runs/{D.RunDaily}")).StatusCode);
+
+        var hidden = await SendAsync(entry, "alice", HttpMethod.Get, $"flow_runs/{D.RunPayroll}");
+        Assert.Equal(404, hidden.StatusCode);
+        Assert.Equal("Flow run not found.", hidden.Detail);
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task Launch_requires_the_run_right_and_tags_the_user(string entry)
+    {
+        RequirePrefect();
+
+        var forbidden = await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsViewOnly}/create_flow_run", new { });
+        Assert.Equal(403, forbidden.StatusCode);
+        Assert.Equal("You are not allowed to run this deployment.", forbidden.Detail);
+
+        var launched = await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsLaunch}/create_flow_run", new { });
+        Assert.Equal(201, launched.StatusCode);
+        Assert.Contains("gw-user:dave", launched.Body.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
+    }
+
+    [Theory]
+    [MemberData(nameof(Entries))]
+    public async Task Routes_outside_the_catalog_are_refused(string entry)
+    {
+        var result = await SendAsync(entry, "alice", HttpMethod.Delete, $"deployments/{Guid.NewGuid()}");
+
+        Assert.Equal(403, result.StatusCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(Entries))]
+    public async Task Unknown_workspaces_and_users_without_rights_get_not_found(string entry)
+    {
+        var unknown = await SendAsync(entry, "alice", HttpMethod.Post, "deployments/filter", new { }, workspace: "nope");
+        Assert.Equal(404, unknown.StatusCode);
+        Assert.Equal("Workspace not found.", unknown.Detail);
+
+        var noRights = await SendAsync(entry, "carol", HttpMethod.Post, "deployments/filter", new { });
+        Assert.Equal(404, noRights.StatusCode);
+        Assert.Equal("Workspace not found.", noRights.Detail);
+    }
+}

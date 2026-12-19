@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
 using WurthFrance.PrefectGateway.Core.Access;
 using WurthFrance.PrefectGateway.Core.Identity;
 using WurthFrance.PrefectGateway.Core.Workspaces;
@@ -20,6 +21,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddGatewayInfrastructure(builder.Configuration);
 builder.Services.AddGatewayAuthentication(builder.Configuration, builder.Environment);
+
+// Clés qui chiffrent les cookies de connexion et les sessions de l'interface. Les conserver dans un dossier
+// permet de redémarrer la gateway sans déconnecter tout le monde (voir README, « Exploitation »).
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("PrefectGateway");
+var keysPath = builder.Configuration["Gateway:DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(keysPath))
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 builder.Services.AddHttpForwarder();
 builder.Services.AddSingleton<PrefectHttpInvoker>();
 builder.Services.AddSingleton<GatewayProxyHandler>();

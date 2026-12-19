@@ -28,6 +28,8 @@ vérification des réponses) est prise par `PrefectRequestGuard`, dans `Core`. L
 l'interface n'en sont que deux entrées : l'interface ne voit et ne fait que ce que le client
 Python verrait et ferait avec les mêmes droits, et les deux chemins sont audités de la même façon.
 
+Détail, schémas et règles à respecter en développement : [docs/architecture.md](docs/architecture.md).
+
 ## Structure
 
 | Projet | Rôle |
@@ -36,8 +38,8 @@ Python verrait et ferait avec les mêmes droits, et les deux chemins sont audit�
 | `src/WurthFrance.PrefectGateway.Infrastructure` | Implémentations : configuration, audit, appels à Prefect (`GuardedPrefectClient` pour l'interface) |
 | `src/WurthFrance.PrefectGateway.Ui` | Interface web Blazor : pages, composants, styles (`wwwroot/app.css`) |
 | `src/WurthFrance.PrefectGateway.Host` | ASP.NET Core : authentification, proxy YARP, hébergement de l'interface |
-| `tests/…UnitTests` | Catalogue, clés, règles d'accès, validation de configuration, formulaire de lancement, formats |
-| `tests/…IntegrationTests` | Gateway en mémoire contre un vrai serveur Prefect |
+| `tests/…UnitTests` | Catalogue, clés, règles d'accès, validation de configuration, formulaire de lancement, formats, règle d'architecture de l'interface (`Architecture/`) |
+| `tests/…IntegrationTests` | Gateway en mémoire contre un vrai serveur Prefect, dont la matrice commune aux deux entrées (`EntryParityTests`) |
 
 ## Pipeline d'une requête
 
@@ -119,7 +121,8 @@ Un run planifié qui n'a pas encore démarré passe directement à `CANCELLED`. 
     }
   },
   "ApiKeys": [ /* générées par la commande ci-dessous */ ],
-  "Access": { "DeploymentCacheSeconds": 60 }       // délai de prise en compte d'un nouveau déploiement
+  "Access": { "DeploymentCacheSeconds": 60 },      // délai de prise en compte d'un nouveau déploiement
+  "DataProtection": { "KeysPath": "D:\\PrefectGateway\\keys" }  // voir « Exploitation »
 },
 "Authentication": {
   "Oidc": { "Authority": "", "ClientId": "", "ClientSecret": "" }  // vide = clés API seulement
@@ -138,6 +141,23 @@ dotnet run --project src/WurthFrance.PrefectGateway.Host -- generate-api-key --u
 
 Endpoints propres à la gateway : `GET /healthz` (anonyme), `GET /gateway/me`,
 `GET /gateway/login` et `POST /gateway/logout` (si OIDC est configuré).
+
+## Exploitation
+
+Dimensionnement retenu : application interne, **50 utilisateurs simultanés au maximum, une seule instance**.
+L'interface est en Blazor Server : chaque onglet ouvert garde une connexion (WebSocket) et un petit
+état en mémoire sur le serveur, ce qui reste négligeable à cette échelle.
+
+- **WebSockets** à activer sur l'hébergement (IIS : fonctionnalité « Protocole WebSocket » ; reverse
+  proxy : transmettre les en-têtes `Upgrade` et `Connection`).
+- **`Gateway:DataProtection:KeysPath`** : dossier persistant pour les clés qui chiffrent les cookies de
+  connexion et les sessions de l'interface. Sans lui, un redémarrage peut déconnecter tout le monde.
+  Restreindre ce dossier au compte de service de la gateway (les clés y sont en clair).
+- **Redémarrage** : les onglets ouverts affichent « Connexion au serveur perdue » puis se rechargent seuls.
+- **Plusieurs instances** (non prévu) : sessions persistantes sur le répartiteur de charge et dossier
+  de clés partagé.
+
+Plus de détails : [docs/architecture.md](docs/architecture.md#exploitation).
 
 ## Lancer en local avec Visual Studio
 

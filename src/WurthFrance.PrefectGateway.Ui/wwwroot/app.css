@@ -346,6 +346,26 @@ fieldset.when { display: flex; flex-direction: column; gap: 8px; margin: 0; padd
 .toast > div { flex: 1; min-width: 0; }
 .toast-icon { margin-top: 2px; color: var(--pg-state-completed-fg); }
 
-/* ---------- Reconnexion Blazor (connexion au serveur perdue) ---------- */
+/* ---------- Reconnexion (Components/ReconnectModal.razor) ---------- */
 
-#components-reconnect-modal { color: var(--pg-text); }
+.reconnect {
+  width: 100%; max-width: 360px; padding: 24px;
+  background: var(--pg-surface); color: var(--pg-text);
+  border: 1px solid var(--pg-border); border-radius: calc(var(--pg-radius) + 2px);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+}
+.reconnect[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.reconnect::backdrop { background: rgb(0 0 0 / 0.45); }
+
+/* Blazor pose une classe d'état sur la fenêtre : on n'affiche que les éléments de cet état.
+   "retrying" s'ajoute à "show" : le texte de la première tentative est alors masqué. */
+.reconnect [class*="reconnect-when-"] { display: none; }
+.components-reconnect-show:not(.components-reconnect-retrying) .reconnect-when-show,
+.components-reconnect-retrying .reconnect-when-retrying,
+.components-reconnect-failed .reconnect-when-failed,
+.components-reconnect-paused .reconnect-when-paused,
+.components-reconnect-resume-failed .reconnect-when-resume-failed { display: revert; }
+.reconnect .button[class*="reconnect-when-"] { display: none; }
+.components-reconnect-failed .button.reconnect-when-failed,
+.components-reconnect-paused .button.reconnect-when-paused,
+.components-reconnect-resume-failed .button.reconnect-when-resume-failed { display: inline-flex; }

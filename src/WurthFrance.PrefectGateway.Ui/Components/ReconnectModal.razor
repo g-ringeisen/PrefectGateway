@@ -1,0 +1,22 @@
+@* Fenêtre affichée quand la connexion avec le serveur est perdue (réseau coupé, gateway redémarrée).
+   Blazor la reconnaît à son id et lui ajoute une classe par état (components-reconnect-show, -retrying,
+   -failed, -paused, -resume-failed) : app.css n'affiche que le texte de l'état courant.
+   wwwroot/reconnect.js ouvre et ferme la fenêtre et branche les boutons.
+   Rendue en HTML statique dans App.razor : elle doit exister même quand la connexion est coupée. *@
+<dialog id="components-reconnect-modal" class="reconnect" aria-live="polite">
+    <Icon Name="loader" Class="spin reconnect-when-show reconnect-when-retrying" Size="24" />
+
+    <p class="reconnect-when-show">Connexion au serveur perdue.<br />Reconnexion en cours…</p>
+    <p class="reconnect-when-retrying">
+        Le serveur ne répond pas.<br />
+        Nouvel essai dans <span id="components-seconds-to-next-attempt"></span> s.
+    </p>
+    <p class="reconnect-when-failed">Impossible de joindre le serveur.</p>
+    <p class="reconnect-when-paused">La session a été mise en pause par le serveur.</p>
+    <p class="reconnect-when-resume-failed">La session n'a pas pu être reprise.<br />Rechargez la page.</p>
+
+    <button type="button" id="reconnect-retry" class="button button-primary reconnect-when-failed">Réessayer</button>
+    <button type="button" id="reconnect-resume" class="button button-primary reconnect-when-paused">Reprendre</button>
+    <button type="button" id="reconnect-reload" class="button button-primary reconnect-when-resume-failed">Recharger la page</button>
+</dialog>
+<script src="@Assets["_content/WurthFrance.PrefectGateway.Ui/reconnect.js"]"></script>
