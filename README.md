@@ -143,7 +143,13 @@ Endpoints propres à la gateway : `GET /healthz` (anonyme), `GET /gateway/me`,
 
 Visual Studio 2026 (18.x) ouvre `PrefectGateway.slnx` directement.
 
-1. Démarrer un Prefect local (commande en fin de section Tests).
+1. Démarrer le Prefect local, dans un terminal à part (Ctrl+C pour l'arrêter) :
+   ```powershell
+   .\scripts\start-prefect.ps1
+   ```
+   Le script lance `prefect server start` depuis le projet `prefect-server` voisin de ce dépôt
+   (`..\prefect-server`, ou `-PrefectServerPath <dossier>`), avec son `.venv` et
+   `PREFECT_HOME` = ce dossier : adresse, port et base viennent de son `prefect.toml` et de son `.env`.
 2. Définir `WurthFrance.PrefectGateway.Host` comme projet de démarrage.
 3. Clic droit sur le projet Host → *Gérer les secrets utilisateur* :
    ```json
@@ -181,7 +187,7 @@ Les tests qui ont besoin de Prefect utilisent, dans l'ordre :
 2. sinon un conteneur `prefecthq/prefect` via Testcontainers (Docker démarré) ;
 3. sinon ils sont ignorés (pas en échec).
 
-Serveur Prefect local pour les tests, sans Docker :
+Serveur Prefect local pour les tests, sans Docker : `scripts\start-prefect.ps1` (voir plus haut), ou :
 
 ```powershell
 $env:PREFECT_SERVER_API_AUTH_STRING = "admin:pass"; prefect server start --host 127.0.0.1 --port 4200
