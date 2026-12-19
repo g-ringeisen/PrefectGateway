@@ -3,7 +3,7 @@
     Liste des « flux » : pour l'utilisateur final, un flux est un déploiement Prefect.
     On affiche le nom du déploiement, et en petit le flux Prefect qui l'exécute.
 
-    Tableau pleine largeur, paginé ; recherche (nom ou tag), filtre par tags et tri, sur le modèle de
+    Tableau pleine largeur, paginé ; barre de filtres au-dessus (comme la page Exécutions) : recherche (nom ou tag), filtre par tags et tri, sur le modèle de
     l'interface Prefect (tags : champ à autocomplétion, voir Components/TagFilter.razor). Les déploiements accessibles (200 au plus, limite d'une page Prefect) sont chargés
     une fois ; filtre, tri et pagination se font ici. Activité, dernier run et artefacts ne sont demandés
     que pour la page affichée. Tout (statut compris) est rafraîchi toutes les 15 s.
@@ -16,52 +16,8 @@
 
 <PageTitle>Flux · PrefectGateway</PageTitle>
 
-<div class="page-wide">
-    <PageHeader Title="Flux" Meta="@Meta()">
-        <Actions>
-            @if (deployments is { Count: > 0 })
-            {
-                <div class="d-flex flex-wrap gap-2">
-                    <div class="input-group input-group-sm search">
-                        <span class="input-group-text text-body-secondary"><Icon Name="search" /></span>
-                        <input type="search" class="form-control" placeholder="Rechercher un flux" aria-label="Rechercher un flux"
-                               value="@search" @oninput="e => OnSearchAsync((string?)e.Value)" />
-                    </div>
-
-                    <TagFilter Tags="allTags" Selected="selectedTags" SelectedChanged="SetTagsAsync" />
-
-                    <Dropdown Label="Trier" AlignEnd="true"
-                              ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
-                        <Trigger>
-                            <Icon Name="arrow-up-down" />
-                            @SortOptions[sort]
-                        </Trigger>
-                        <ChildContent>
-                            @foreach (var (key, label) in SortOptions)
-                            {
-                                <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
-                                        aria-current="@(key == sort)" @onclick="() => SetSortAsync(key)">
-                                    @label
-                                    @if (key == sort)
-                                    {
-                                        <Icon Name="check" />
-                                    }
-                                </button>
-                            }
-                        </ChildContent>
-                    </Dropdown>
-
-                    @if (HasFilters)
-                    {
-                        <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
-                                @onclick="ResetFiltersAsync">
-                            <Icon Name="x" /> Effacer les filtres
-                        </button>
-                    }
-                </div>
-            }
-        </Actions>
-    </PageHeader>
+<div>
+    <PageHeader Title="Flux" Meta="@Meta()" />
 
     @if (error is not null)
     {
@@ -79,6 +35,46 @@
     }
     else
     {
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="input-group input-group-sm search">
+                <span class="input-group-text text-body-secondary"><Icon Name="search" /></span>
+                <input type="search" class="form-control" placeholder="Rechercher un flux" aria-label="Rechercher un flux"
+                       value="@search" @oninput="e => OnSearchAsync((string?)e.Value)" />
+            </div>
+
+            <TagFilter Tags="allTags" Selected="selectedTags" SelectedChanged="SetTagsAsync" />
+
+            <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+                @if (HasFilters)
+                {
+                    <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                            @onclick="ResetFiltersAsync">
+                        <Icon Name="x" /> Effacer les filtres
+                    </button>
+                }
+                <Dropdown Label="Trier" AlignEnd="true"
+                          ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+                    <Trigger>
+                        <Icon Name="arrow-up-down" />
+                        @SortOptions[sort]
+                    </Trigger>
+                    <ChildContent>
+                        @foreach (var (key, label) in SortOptions)
+                        {
+                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
+                                    aria-current="@(key == sort)" @onclick="() => SetSortAsync(key)">
+                                @label
+                                @if (key == sort)
+                                {
+                                    <Icon Name="check" />
+                                }
+                            </button>
+                        }
+                    </ChildContent>
+                </Dropdown>
+            </div>
+        </div>
+
         <div class="card overflow-x-auto">
             <table class="table table-hover align-middle mb-0">
                 <thead>
@@ -86,7 +82,7 @@
                         <th class="fw-normal text-body-secondary ps-3">Flux</th>
                         <th class="fw-normal text-body-secondary">Statut</th>
                         <th class="fw-normal text-body-secondary">Activité</th>
-                        <th class="fw-normal text-body-secondary">Dernier run</th>
+                        <th class="fw-normal text-body-secondary">Dernière exécution</th>
                         <th class="fw-normal text-body-secondary">Planification</th>
                         <th class="fw-normal text-body-secondary">Artefacts</th>
                         <th class="pe-3"><span class="visually-hidden">Actions</span></th>
@@ -116,9 +112,7 @@
                             <td>
                                 @if (runs is not null)
                                 {
-                                    <a href="@DetailUrl(deployment)" class="d-inline-block" aria-label="Runs de @deployment.Name">
-                                        <ActivityChart Runs="runs" />
-                                    </a>
+                                    <ActivityChart Workspace="@Workspace" Runs="runs" />
                                 }
                             </td>
                             <td class="text-nowrap">

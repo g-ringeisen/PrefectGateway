@@ -128,7 +128,7 @@
         try
         {
             var run = await Api.CreateFlowRunAsync(Workspace, Deployment.Id, parameters, scheduledTime);
-            Toasts.ShowSuccess(later ? "Run planifié" : "Run lancé", $"{Deployment.Name} : {run.Name}");
+            Toasts.ShowSuccess(later ? "Exécution planifiée" : "Exécution lancée", $"{Deployment.Name} : {run.Name}");
             await OnLaunched.InvokeAsync(run);
             await OnClose.InvokeAsync();
         }

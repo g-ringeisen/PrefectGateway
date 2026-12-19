@@ -28,16 +28,16 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 ┌──────────────────────────────────────────────────────────────────────┐
 │ [logo] PrefectGateway   [Workspace ▾]              [recherche] [GR ▾] │  barre supérieure, 52 px
 ├──────────────┬───────────────────────────────────────────────────────┤
-│ Flux         │  Titre de page                     [filtres] [action] │
-│ Runs         │  ┌─────────────────────────────────────────────────┐  │
-│ Artefacts    │  │ tableau / détail                                │  │
+│ Tableau de…  │  Titre de page                              [action]  │
+│ Flux         │  [filtres…]                                    [tri]  │
+│ Exécutions   │  ┌─────────────────────────────────────────────────┐  │
+│              │  │ tableau / détail                                │  │
 │ ──────────── │  │                                                 │  │
 │ Clés API     │  └─────────────────────────────────────────────────┘  │
 │              │                                                       │
 │ [réduire «]  │                                                       │
 └──────────────┴───────────────────────────────────────────────────────┘
-   220 px (64 px réduit)            contenu, largeur max 1440 px
-                                    (pleine largeur pour les listes en tableau)
+   220 px (64 px réduit)            contenu en pleine largeur (toutes les pages)
 ```
 
 - **Barre supérieure :** logo (version négative en mode sombre) + nom de l'application, sélecteur de
@@ -46,18 +46,20 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 - **Menu latéral :** réductible aux icônes ; sous 960 px il devient un tiroir ouvert par un bouton.
 - **Fil d'Ariane** sur les pages de détail : `Flux / Chargement des ventes`.
 - **Vocabulaire :** pour l'utilisateur final, un « flux » est un déploiement Prefect. On met en avant le nom
-  du déploiement ; le nom du flux Prefect qui l'exécute est affiché en petit dessous.
+  du déploiement ; le nom du flux Prefect qui l'exécute est affiché en petit dessous. Un run Prefect est
+  une « exécution » (menu, titres, colonnes et messages ; les URL gardent `runs`).
+- **Filtres des listes :** barre sous le titre, filtres à gauche ; « Effacer les filtres » et tri à droite.
 
 ### Pages
 
 | Page | Contenu | Actions |
 |---|---|---|
-| Flux | Tableau pleine largeur, paginé (5 / 10 / 25 / 50 lignes) ; recherche (nom ou tag), filtre par tags (champ à autocomplétion, tags choisis affichés en puces ; flux portant tous ces tags), bouton « Effacer les filtres », tri (A → Z, Z → A, créés, modifiés récemment), critères conservés dans l'URL. Par ligne : nom du déploiement (lien vers le détail), flux Prefect en petit, tags, statut (prêt / non prêt), activité (10 derniers runs en barres colorées selon l'état, hauteur selon la durée, comme Prefect), dernier run (état + date), planification, un picto par artefact du dernier run qui en a produit | Lancer (droit `Run`) |
-| Détail d'un flux | Description (markdown), prochains runs, runs passés (avec un picto par artefact produit) ; à droite : planification, informations, artefacts du dernier run qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
+| Flux | Tableau pleine largeur, paginé (5 / 10 / 25 / 50 lignes) ; recherche (nom ou tag), filtre par tags (champ à autocomplétion, tags choisis affichés en puces ; flux portant tous ces tags), bouton « Effacer les filtres », tri (A → Z, Z → A, créés, modifiés récemment), critères conservés dans l'URL. Par ligne : nom du déploiement (lien vers le détail), flux Prefect en petit, tags, statut (prêt / non prêt), activité (10 dernières exécutions en barres colorées selon l'état, hauteur selon la durée, comme Prefect ; chaque barre mène à son exécution), dernière exécution (état + date), planification, un picto par artefact de la dernière exécution qui en a produit | Lancer (droit `Run`) |
+| Détail d'un flux | Description (markdown), prochaines exécutions, exécutions passées (avec un picto par artefact produit, lien vers toutes les exécutions du flux) ; à droite : planification, informations, artefacts de la dernière exécution qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
-| Runs | Liste filtrable : état, déploiement, période, « lancés par moi » (tag `gw-user:`) | — |
-| Détail run | En-tête (état, durée, lancé par, paramètres) ; onglets Logs, Tâches, Artefacts | Annuler le run (droit `Cancel`) |
-| Artefacts | Liste par clé, dernière version ; rendu Markdown, tableau, lien | — |
+| Exécutions | Tableau paginé côté Prefect ; recherche (nom), filtres état et flux (choix multiples), tags, période (24 h, 7 j par défaut, 30 j, toutes), « Mes exécutions » (tag `gw-user:`), tri, critères dans l'URL. Par ligne : nom (lien), flux, tags, état, date, durée, lancé par, artefacts | — |
+| Détail d'une exécution | Log (filtre par niveau, suivi en direct, téléchargement) ; à droite : actions, informations, paramètres, artefacts | Relancer, Réessayer (droit `Run`), Changer l'état (droit `ChangeState`), Annuler l'exécution (droit `Cancel`) |
+| Tableau de bord | À définir | — |
 | Clés API | Clés de l'utilisateur, création (affichée une seule fois), révocation | Créer une clé |
 
 ## Couleurs
@@ -201,9 +203,9 @@ Fichiers attendus dans le dossier de marque :
 
 ## Textes
 
-- Interface en français ; termes Prefect conservés quand ils sont établis : run, flux (flow),
-  déploiement, artefact, tâche (task run), worker.
-- Boutons : verbe à l'infinitif, sans point (« Lancer », « Annuler le run », « Créer une clé »).
+- Interface en français ; termes Prefect conservés quand ils sont établis : flux (flow), déploiement,
+  artefact, tâche (task run), worker. Un run est une « exécution » (féminin : « une exécution planifiée »).
+- Boutons : verbe à l'infinitif, sans point (« Lancer », « Annuler l'exécution », « Créer une clé »).
 - Erreurs : ce qui s'est passé, puis quoi faire (« Ce déploiement n'est plus accessible. Actualisez la
   liste. »). Jamais de message technique brut.
 - Dates : relatives sous 24 h (« il y a 12 min »), sinon `18/12/2026 03:12` ; heure locale du navigateur,

@@ -5,7 +5,7 @@
     <table class="table table-sm align-middle mb-0">
         <thead>
             <tr class="small">
-                <th class="fw-normal text-body-secondary ps-3">Run</th>
+                <th class="fw-normal text-body-secondary ps-3">Exécution</th>
                 <th class="fw-normal text-body-secondary">État</th>
                 <th class="fw-normal text-body-secondary">@(Upcoming ? "Prévu" : "Début")</th>
                 <th class="fw-normal text-body-secondary @(Upcoming ? "pe-3" : "")">Lancé par</th>
@@ -36,7 +36,7 @@
                         }
                         else
                         {
-                            <span title="Run créé directement dans Prefect, sans passer par PrefectGateway">—</span>
+                            <span title="Exécution créée directement dans Prefect, sans passer par PrefectGateway">—</span>
                         }
                     </td>
                     @if (!Upcoming)

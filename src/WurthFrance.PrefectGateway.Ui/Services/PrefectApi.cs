@@ -127,6 +127,10 @@ public sealed class PrefectApi(
     public Task<Flow> GetFlowAsync(string workspaceId, Guid flowId, CancellationToken ct = default) =>
         SendAsync<Flow>(workspaceId, HttpMethod.Get, $"flows/{flowId}", null, ct);
 
+    /// <summary>Une page de runs selon les critères de la liste des runs (filtrés, triés et paginés par Prefect).</summary>
+    public Task<FlowRunPage> GetFlowRunPageAsync(string workspaceId, RunQuery query, CancellationToken ct = default) =>
+        PostAsync<FlowRunPage>(workspaceId, "flow_runs/paginate", query.ToPaginateBody(DateTimeOffset.UtcNow), ct);
+
     public Task<FlowRun> GetFlowRunAsync(string workspaceId, Guid flowRunId, CancellationToken ct = default) =>
         SendAsync<FlowRun>(workspaceId, HttpMethod.Get, $"flow_runs/{flowRunId}", null, ct);
 

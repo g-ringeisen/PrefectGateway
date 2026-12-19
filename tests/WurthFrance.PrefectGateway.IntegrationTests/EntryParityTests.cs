@@ -93,6 +93,28 @@ public sealed class EntryParityTests : IDisposable
 
     [SkippableTheory]
     [MemberData(nameof(Entries))]
+    public async Task Paginated_runs_are_restricted_to_the_user_scope(string entry)
+    {
+        RequirePrefect();
+
+        // Corps de la page Runs (RunQuery) : demander un déploiement interdit ne l'ouvre pas.
+        var result = await SendAsync(entry, "alice", HttpMethod.Post, "flow_runs/paginate", new
+        {
+            page = 1,
+            limit = 200,
+            sort = "EXPECTED_START_TIME_DESC",
+            deployments = new { id = new { any_ = new[] { D.Internal, D.FinanceDaily } } },
+        });
+
+        Assert.Equal(200, result.StatusCode);
+        var ids = result.Body.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(D.RunDaily, ids);
+        Assert.DoesNotContain(D.RunInternal, ids);
+        Assert.Equal(ids.Count, result.Body.GetProperty("count").GetInt32());
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
     public async Task Objects_outside_scope_are_not_found(string entry)
     {
         RequirePrefect();

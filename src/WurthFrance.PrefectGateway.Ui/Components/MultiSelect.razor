@@ -1,0 +1,49 @@
+@typeparam TItem where TItem : notnull
+@*
+    Filtre à choix multiple : un menu déroulant (Components/Dropdown.razor) de cases à cocher, qui reste ouvert
+    pendant les choix. Le bouton affiche le libellé et le nombre d'éléments choisis.
+    Sert aux filtres « État » et « Flux » de la liste des runs.
+*@
+
+<Dropdown Label="@Label" CloseOnSelect="false" MenuClass="multi-select-menu"
+          ButtonClass="@($"btn btn-sm {(Selected.Count > 0 ? "btn-secondary" : "btn-outline-secondary")} dropdown-toggle d-inline-flex align-items-center gap-1")">
+    <Trigger>
+        @if (Icon is not null)
+        {
+            <Icon Name="@Icon" />
+        }
+        @Label@(Selected.Count > 0 ? $" ({Selected.Count})" : "")
+    </Trigger>
+    <ChildContent>
+        @foreach (var item in Items)
+        {
+            var id = $"{idPrefix}-{Items.IndexOf(item)}";
+            <div class="dropdown-item form-check d-flex align-items-center gap-2 mb-0">
+                <input class="form-check-input mt-0 ms-0 flex-shrink-0" type="checkbox" id="@id" checked="@Selected.Contains(item)"
+                       @onchange="() => ToggleAsync(item)" />
+                <label class="form-check-label flex-grow-1" for="@id">@ItemTemplate(item)</label>
+            </div>
+        }
+        @if (Selected.Count > 0)
+        {
+            <div class="dropdown-divider"></div>
+            <button type="button" class="dropdown-item small text-body-secondary" @onclick="() => SelectedChanged.InvokeAsync([])">
+                Tout désélectionner
+            </button>
+        }
+    </ChildContent>
+</Dropdown>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Icon { get; set; }
+    [Parameter, EditorRequired] public List<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Selected { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<TItem>> SelectedChanged { get; set; }
+
+    private readonly string idPrefix = $"ms-{Guid.NewGuid():N}";
+
+    private Task ToggleAsync(TItem item) =>
+        SelectedChanged.InvokeAsync(Selected.Contains(item) ? Selected.Where(i => !i.Equals(item)).ToList() : [.. Selected, item]);
+}

@@ -48,6 +48,9 @@ public sealed record FlowRun(
     string? WorkPoolName = null,
     RunState? State = null);
 
+/// <summary>Page de runs renvoyée par flow_runs/paginate : les runs de la page, le total et le nombre de pages.</summary>
+public sealed record FlowRunPage(List<FlowRun> Results, int Count, int Pages, int Page);
+
 /// <summary>État courant d'un run : seul le message (raison d'un échec, d'une annulation…) est lu ici.</summary>
 public sealed record RunState(string? Message);
 

@@ -134,7 +134,7 @@ sequenceDiagram
     C->>C: vérifie la réponse si demandé, écrit l'audit
     C-->>A: PrefectResponse(201, corps)
     A-->>D: FlowRun typé
-    D-->>B: notification « Run lancé »
+    D-->>B: notification « Exécution lancée »
 ```
 
 ## Partagé ou propre à chaque entrée

@@ -160,9 +160,8 @@ html, body { height: 100%; }
 .topbar { height: 52px; flex-shrink: 0; background: var(--pg-surface); }
 .shell-body { display: flex; flex: 1; min-height: 0; }
 .content { flex: 1; min-width: 0; overflow: auto; }
-.content-inner { max-width: 1440px; margin: 0 auto; }
-/* Pages de tableaux (liste des flux…) : toute la largeur disponible. */
-.content-inner:has(> .page-wide) { max-width: none; }
+/* Toutes les pages occupent toute la largeur disponible (charte, « Gabarit »). */
+.content-inner { margin: 0 auto; }
 
 .sidebar { width: 220px; flex-shrink: 0; transition: width 0.15s; }
 .sidebar.collapsed { width: 64px; }
@@ -196,6 +195,11 @@ html, body { height: 100%; }
 .avatar { width: 32px; height: 32px; padding: 0; font-size: 12px; }
 .search { width: 16rem; }
 
+/* Filtre à choix multiple (Components/MultiSelect.razor) : liste longue défilante (flux). */
+.multi-select-menu { min-width: 14rem; max-height: 22rem; overflow-y: auto; }
+.multi-select-menu .form-check { padding-left: var(--bs-dropdown-item-padding-x); }
+.multi-select-menu .form-check-label { cursor: pointer; }
+
 /* ---------- États des runs (Components/StateBadge.razor) ---------- */
 
 .state-badge { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
@@ -211,8 +215,14 @@ html, body { height: 100%; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pg-tone, currentColor); }
 
 /* Activité récente d'un déploiement (Components/ActivityChart.razor) : une barre par run, alignées en bas. */
-.activity-chart { display: flex; align-items: flex-end; gap: 4px; height: 32px; }
-.activity-bar { width: 6px; flex-shrink: 0; border-radius: 3px; }
+/* Activité (Components/ActivityChart.razor) : chaque emplacement couvre toute la hauteur, la barre est alignée en bas.
+   Le lien occupe l'emplacement entier, pour qu'une barre courte reste facile à cliquer. */
+.activity-chart { display: flex; align-items: stretch; gap: 2px; height: 36px; }
+.activity-slot { display: flex; align-items: flex-end; justify-content: center; width: 12px; flex-shrink: 0; border-radius: 3px; }
+a.activity-slot:hover { background: var(--bs-secondary-bg); }
+a.activity-slot:hover .activity-bar { filter: brightness(.85); }
+a.activity-slot:focus-visible { outline: 2px solid var(--bs-focus-ring-color, #86b7fe); outline-offset: 1px; }
+.activity-bar { width: 9px; border-radius: 3px; }
 .activity-bar.empty { height: 6px; background: color-mix(in srgb, var(--bs-secondary-color) 30%, transparent); }
 
 /* Filtre par tags (Components/TagFilter.razor) : champ avec puces et suggestions. */

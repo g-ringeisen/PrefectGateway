@@ -12,7 +12,7 @@
 
 <PageTitle>@(deployment?.Name ?? "Flux") · PrefectGateway</PageTitle>
 
-<div class="page-wide">
+<div>
 <nav aria-label="Fil d'Ariane">
     <ol class="breadcrumb small mb-2">
         <li class="breadcrumb-item"><a href="@WorkspaceSwitcher.FlowsUrl(Workspace)">Flux</a></li>
@@ -46,10 +46,10 @@ else
             </section>
 
             <section>
-                <h2 class="fs-6 fw-semibold">Prochains runs</h2>
+                <h2 class="fs-6 fw-semibold">Prochaines exécutions</h2>
                 @if (upcoming.Count == 0)
                 {
-                    <p class="small text-body-secondary mb-0">Aucun run planifié.</p>
+                    <p class="small text-body-secondary mb-0">Aucune exécution planifiée.</p>
                 }
                 else
                 {
@@ -58,7 +58,7 @@ else
             </section>
 
             <section>
-                <h2 class="fs-6 fw-semibold">Runs</h2>
+                <h2 class="fs-6 fw-semibold">Exécutions</h2>
                 @if (past.Count == 0)
                 {
                     <p class="small text-body-secondary mb-0">Ce flux n'a encore jamais été lancé.</p>
@@ -68,7 +68,10 @@ else
                     <RunTable Workspace="@Workspace" Runs="past" Artifacts="runArtifacts" />
                     @if (past.Count == PastLimit)
                     {
-                        <p class="small text-body-secondary mt-2 mb-0">Les @PastLimit runs les plus récents.</p>
+                        <p class="small text-body-secondary mt-2 mb-0">
+                            Les @PastLimit exécutions les plus récentes ·
+                            <a href="@Runs.UrlForDeployment(Workspace, DeploymentId)">Voir toutes les exécutions de ce flux</a>
+                        </p>
                     }
                 }
             </section>
@@ -149,14 +152,14 @@ else
                 <h2 class="fs-6 fw-semibold">Artefacts</h2>
                 @if (artifacts.Count == 0)
                 {
-                    <p class="small text-body-secondary mb-0">Aucun run n'a produit d'artefact.</p>
+                    <p class="small text-body-secondary mb-0">Aucune exécution n'a produit d'artefact.</p>
                 }
                 else
                 {
                     @if (artifacts[0].Created is { } created)
                     {
                         <p class="small text-body-secondary" title="@Formatting.FormatFullDate(created, Browser.TimeZone)">
-                            Dernier run qui en a produit : @Formatting.FormatRunDate(created, DateTimeOffset.Now, Browser.TimeZone)
+                            Dernière exécution qui en a produit : @Formatting.FormatRunDate(created, DateTimeOffset.Now, Browser.TimeZone)
                         </p>
                     }
                     <ArtifactList Artifacts="artifacts" />

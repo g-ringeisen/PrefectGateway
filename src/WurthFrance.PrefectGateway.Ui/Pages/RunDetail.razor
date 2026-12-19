@@ -13,9 +13,9 @@
 @inject ToastService Toasts
 @inject NavigationManager Navigation
 
-<PageTitle>@(run?.Name ?? "Run") · PrefectGateway</PageTitle>
+<PageTitle>@(run?.Name ?? "Exécution") · PrefectGateway</PageTitle>
 
-<div class="page-wide">
+<div>
 <nav aria-label="Fil d'Ariane">
     <ol class="breadcrumb small mb-2">
         <li class="breadcrumb-item"><a href="@WorkspaceSwitcher.FlowsUrl(Workspace)">Flux</a></li>
@@ -70,8 +70,8 @@ else
                 {
                     <p class="text-body-secondary small p-3 mb-0">
                         @(logs.Count > 0 ? "Aucune ligne à ce niveau."
-                          : RunLogs.IsFinal(run.StateType) ? "Ce run n'a produit aucun log."
-                          : run.StartTime is null ? "Le run n'a pas encore démarré." : "Aucun log pour l'instant.")
+                          : RunLogs.IsFinal(run.StateType) ? "Cette exécution n'a produit aucun log."
+                          : run.StartTime is null ? "L'exécution n'a pas encore démarré." : "Aucun log pour l'instant.")
                     </p>
                 }
                 @foreach (var log in visible)
@@ -106,7 +106,7 @@ else
             @if (canRun && deployment is not null)
             {
                 <button type="button" class="btn btn-primary d-flex align-items-center justify-content-center gap-2"
-                        title="Lancer un nouveau run du déploiement, avec ces paramètres (modifiables)" @onclick="() => launching = true">
+                        title="Lancer une nouvelle exécution du déploiement, avec ces paramètres (modifiables)" @onclick="() => launching = true">
                     <Icon Name="play" /> Relancer
                 </button>
             }
@@ -116,14 +116,14 @@ else
                     @if (CanRetry)
                     {
                         <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
-                                title="Exécuter de nouveau ce même run, avec les mêmes paramètres" @onclick="() => Confirm(RunAction.Retry)">
+                                title="Rejouer cette même exécution, avec les mêmes paramètres" @onclick="() => Confirm(RunAction.Retry)">
                             <Icon Name="rotate-ccw" /> Réessayer
                         </button>
                     }
                     @if (CanChangeState)
                     {
                         <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
-                                title="Forcer l'état terminal de ce run (Terminé, Échec…)" @onclick="() => changingState = true">
+                                title="Forcer l'état terminal de cette exécution (Terminé, Échec…)" @onclick="() => changingState = true">
                             <Icon Name="pencil" /> Changer l'état
                         </button>
                     }
@@ -131,7 +131,7 @@ else
                     {
                         <button type="button" class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2"
                                 @onclick="() => Confirm(RunAction.Cancel)">
-                            <Icon Name="ban" /> Annuler le run
+                            <Icon Name="ban" /> Annuler l'exécution
                         </button>
                     }
                 </div>
@@ -163,7 +163,7 @@ else
                         }
                         else
                         {
-                            <span title="Run créé directement dans Prefect, sans passer par PrefectGateway">—</span>
+                            <span title="Exécution créée directement dans Prefect, sans passer par PrefectGateway">—</span>
                         }
                     </dd>
                     <dt>Prévu le</dt>
@@ -230,7 +230,7 @@ else
                 <h2 class="fs-6 fw-semibold">Artefacts</h2>
                 @if (artifacts.Count == 0)
                 {
-                    <p class="small text-body-secondary mb-0">Ce run n'a produit aucun artefact.</p>
+                    <p class="small text-body-secondary mb-0">Cette exécution n'a produit aucun artefact.</p>
                 }
                 else
                 {
@@ -243,20 +243,20 @@ else
     @if (confirming is { } action)
     {
         <ConfirmDialog Title="@(action == RunAction.Cancel ? $"Annuler {run.Name}" : $"Réessayer {run.Name}")"
-                       ConfirmLabel="@(action == RunAction.Cancel ? "Annuler le run" : "Réessayer")"
+                       ConfirmLabel="@(action == RunAction.Cancel ? "Annuler l'exécution" : "Réessayer")"
                        ConfirmIcon="@(action == RunAction.Cancel ? "ban" : "rotate-ccw")"
                        CloseLabel="@(action == RunAction.Cancel ? "Ne pas annuler" : "Annuler")"
                        Pending="acting" Error="@actionError" OnConfirm="ConfirmAsync" OnClose="() => confirming = null">
             @if (action == RunAction.Cancel)
             {
-                <p class="mb-0">Le run sera arrêté : les traitements en cours sont interrompus et ne reprendront pas.</p>
+                <p class="mb-0">L'exécution sera arrêtée : les traitements en cours sont interrompus et ne reprendront pas.</p>
             }
             else
             {
-                <p class="mb-2">Le même run sera exécuté de nouveau, avec les mêmes paramètres :</p>
+                <p class="mb-2">La même exécution sera rejouée, avec les mêmes paramètres :</p>
                 <ul class="small text-body-secondary mb-0">
                     <li>sa tentative précédente reste visible dans le log ;</li>
-                    <li>pour changer les paramètres, utilisez plutôt « Relancer », qui crée un nouveau run.</li>
+                    <li>pour changer les paramètres, utilisez plutôt « Relancer », qui crée une nouvelle exécution.</li>
                 </ul>
             }
         </ConfirmDialog>

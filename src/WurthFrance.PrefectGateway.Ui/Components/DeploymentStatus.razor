@@ -6,14 +6,14 @@
 @if (Status is "READY")
 {
     <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-completed-bar)"
-          title="Un worker interroge la file de ce flux : les runs démarreront.">
+          title="Un worker interroge la file de ce flux : les exécutions démarreront.">
         <span class="status-dot"></span> Prêt
     </span>
 }
 else if (Status is "NOT_READY")
 {
     <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-failed-bar)"
-          title="Aucun worker n'interroge la file de ce flux : les runs ne démarreront pas.">
+          title="Aucun worker n'interroge la file de ce flux : les exécutions ne démarreront pas.">
         <span class="status-dot"></span> Non prêt
     </span>
 }

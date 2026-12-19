@@ -1,7 +1,495 @@
 @page "/ui/{Workspace}/runs"
+@*
+    Liste des runs du workspace, sur le modèle de l'interface Prefect et de notre liste des flux :
+    recherche (nom du run), filtres par état, flux, tags, période et « Mes runs », tri, pagination.
+    Les runs ne sont pas bornés en nombre : filtrage, tri et pagination sont faits par Prefect
+    (flow_runs/paginate, voir Services/RunQuery.cs), la garde limitant le résultat aux flux visibles.
+    Les artefacts ne sont demandés que pour la page affichée. Le tout est rafraîchi toutes les 15 s.
+    Les critères sont dans l'URL : on les retrouve en revenant de la page d'un run.
+*@
+@implements IDisposable
+@inject PrefectApi Api
+@inject BrowserSettings Browser
+@inject NavigationManager Navigation
 
-<ComingSoon Title="Runs" Description="La liste des runs, filtrable par état, déploiement et période, arrive ensuite." />
+<PageTitle>Exécutions · PrefectGateway</PageTitle>
+
+<div>
+    <PageHeader Title="Exécutions" Meta="@Meta()" />
+
+    @if (error is not null)
+    {
+        <ErrorMessage Message="@error" />
+    }
+    else if (deployments is null)
+    {
+        <Loading />
+    }
+    else if (deployments.Count == 0)
+    {
+        <EmptyState Title="Aucun flux accessible">
+            Vos droits ne couvrent aucun flux de ce workspace. Demandez l'accès à un administrateur Prefect.
+        </EmptyState>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="input-group input-group-sm search">
+                <span class="input-group-text text-body-secondary"><Icon Name="search" /></span>
+                <input type="search" class="form-control" placeholder="Rechercher une exécution" aria-label="Rechercher une exécution par son nom"
+                       value="@search" @oninput="e => OnSearchAsync((string?)e.Value)" />
+            </div>
+
+            <MultiSelect TItem="string" Label="État" Items="stateTypes" Selected="states" SelectedChanged="SetStatesAsync">
+                <ItemTemplate><StateBadge Type="@context" /></ItemTemplate>
+            </MultiSelect>
+
+            <MultiSelect TItem="Guid" Label="Flux" Icon="workflow" Items="deploymentIds" Selected="selectedDeployments"
+                         SelectedChanged="SetDeploymentsAsync">
+                <ItemTemplate>
+                    <span class="d-block">@deploymentNames.GetValueOrDefault(context)</span>
+                    <span class="d-block small text-body-secondary">@FlowNameOf(context)</span>
+                </ItemTemplate>
+            </MultiSelect>
+
+            <TagFilter Tags="allTags" Selected="selectedTags" SelectedChanged="SetTagsAsync" />
+
+            <Dropdown Label="Période" ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+                <Trigger>
+                    <Icon Name="clock" />
+                    @RunQuery.Periods.First(p => p.Key == period).Label
+                </Trigger>
+                <ChildContent>
+                    @foreach (var (key, label, _) in RunQuery.Periods)
+                    {
+                        <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
+                                aria-current="@(key == period)" @onclick="() => SetPeriodAsync(key)">
+                            @label
+                            @if (key == period)
+                            {
+                                <Icon Name="check" />
+                            }
+                        </button>
+                    }
+                </ChildContent>
+            </Dropdown>
+
+            <div class="form-check form-switch mb-0 small">
+                <input class="form-check-input" type="checkbox" role="switch" id="runs-mine" checked="@mine" @onchange="ToggleMineAsync" />
+                <label class="form-check-label" for="runs-mine" title="Exécutions lancées par vous via PrefectGateway (interface ou client Python)">Mes exécutions</label>
+            </div>
+
+            <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+                @if (Query.HasFilters)
+                {
+                    <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                            @onclick="ResetFiltersAsync">
+                        <Icon Name="x" /> Effacer les filtres
+                    </button>
+                }
+                <Dropdown Label="Trier" AlignEnd="true"
+                          ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+                    <Trigger>
+                        <Icon Name="arrow-up-down" />
+                        @RunQuery.Sorts.First(s => s.Key == sort).Label
+                    </Trigger>
+                    <ChildContent>
+                        @foreach (var (key, label, _) in RunQuery.Sorts)
+                        {
+                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
+                                    aria-current="@(key == sort)" @onclick="() => SetSortAsync(key)">
+                                @label
+                                @if (key == sort)
+                                {
+                                    <Icon Name="check" />
+                                }
+                            </button>
+                        }
+                    </ChildContent>
+                </Dropdown>
+            </div>
+        </div>
+
+        @if (runsError is not null)
+        {
+            <ErrorMessage Message="@runsError" />
+        }
+        else if (runs is null)
+        {
+            <Loading />
+        }
+        else
+        {
+            <div class="card overflow-x-auto">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr class="small">
+                            <th class="fw-normal text-body-secondary ps-3">Exécution</th>
+                            <th class="fw-normal text-body-secondary">État</th>
+                            <th class="fw-normal text-body-secondary">Date</th>
+                            <th class="fw-normal text-body-secondary text-end">Durée</th>
+                            <th class="fw-normal text-body-secondary">Lancé par</th>
+                            <th class="fw-normal text-body-secondary pe-3">Artefacts</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var run in runs.Results)
+                        {
+                            var date = run.StartTime ?? run.ExpectedStartTime;
+                            <tr @key="run.Id">
+                                <td class="ps-3">
+                                    <a class="fw-semibold link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover"
+                                       href="@RunDetail.Url(Workspace, run.Id)">@run.Name</a>
+                                    @if (run.DeploymentId is { } deploymentId)
+                                    {
+                                        <div class="small text-body-secondary">
+                                            <a class="link-secondary link-underline-opacity-0 link-underline-opacity-75-hover"
+                                               href="@FlowDetail.Url(Workspace, deploymentId)">@deploymentNames.GetValueOrDefault(deploymentId, "…")</a>
+                                            · @FlowNameOf(deploymentId)
+                                        </div>
+                                    }
+                                    @if (DisplayedTags(run) is { Count: > 0 } tags)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            @foreach (var tag in tags)
+                                            {
+                                                <span class="badge fw-normal bg-body-secondary text-body-secondary">@tag</span>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td class="text-nowrap"><StateBadge Type="@run.StateType" Name="@run.StateName" /></td>
+                                <td class="text-nowrap small text-body-secondary" title="@DateTitle(run)">
+                                    @Formatting.FormatRunDate(date, DateTimeOffset.Now, Browser.TimeZone)
+                                    @if (run.StartTime is null)
+                                    {
+                                        <div>prévu</div>
+                                    }
+                                </td>
+                                <td class="text-nowrap small text-body-secondary text-end">
+                                    @(run.StartTime is null ? "" : Formatting.FormatDuration(run.TotalRunTime))
+                                </td>
+                                <td class="small text-body-secondary">
+                                    @if (RunAuthor.Describe(run) is { } author)
+                                    {
+                                        <span class="d-inline-flex align-items-center gap-1 text-nowrap" title="@author.Detail">
+                                            <Icon Name="@AuthorIcon(author.Kind)" Size="14" />
+                                            @author.Label
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span title="Exécution créée directement dans Prefect, sans passer par PrefectGateway">—</span>
+                                    }
+                                </td>
+                                <td class="pe-3 py-1">
+                                    <ArtifactIcons Artifacts="@artifacts.GetValueOrDefault(run.Id, [])" Max="6" MoreUrl="@RunDetail.Url(Workspace, run.Id)" />
+                                </td>
+                            </tr>
+                        }
+                        @if (runs.Results.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center text-body-secondary py-4">
+                                    @(Query.HasFilters ? "Aucune exécution ne correspond à ces critères." : "Aucune exécution sur cette période.")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (runs.Count > PageSizes[0])
+            {
+                <div class="mt-3">
+                    <Pager Page="page" PageCount="Math.Max(1, runs.Pages)" PageSize="pageSize" PageSizes="PageSizes"
+                           PageChanged="SetPageAsync" PageSizeChanged="SetPageSizeAsync" />
+                </div>
+            }
+        }
+    }
+</div>
 
 @code {
     [Parameter] public string Workspace { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "q")] public string? QueryText { get; set; }
+    [SupplyParameterFromQuery(Name = "state")] public string[]? QueryStates { get; set; }
+    [SupplyParameterFromQuery(Name = "flow")] public Guid[]? QueryDeployments { get; set; }
+    [SupplyParameterFromQuery(Name = "tag")] public string[]? QueryTags { get; set; }
+    [SupplyParameterFromQuery(Name = "period")] public string? QueryPeriod { get; set; }
+    [SupplyParameterFromQuery(Name = "mine")] public bool? QueryMine { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? QuerySort { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int? QueryPage { get; set; }
+    [SupplyParameterFromQuery(Name = "size")] public int? QuerySize { get; set; }
+
+    public static string Url(string workspace) => $"ui/{Uri.EscapeDataString(workspace)}/runs";
+
+    /// <summary>Liste des runs d'un flux (déploiement), toutes dates.</summary>
+    public static string UrlForDeployment(string workspace, Guid deploymentId) =>
+        $"{Url(workspace)}?flow={deploymentId}&period=all";
+
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+    private static readonly int[] PageSizes = [5, 10, 25, 50];
+    private const int DefaultPageSize = 25;
+
+    private string? loadedWorkspace;
+    /// <summary>
+    /// URL écrites par la page depuis la dernière lecture des critères. Une autre URL (lien du menu, retour arrière)
+    /// relit les critères. Toutes sont gardées, pas seulement la dernière : la navigation d'un premier choix peut
+    /// arriver après un second choix rapide, et ne doit pas ramener aux critères du premier.
+    /// </summary>
+    private readonly HashSet<string> writtenUris = [];
+    private List<Deployment>? deployments;
+    private List<Guid> deploymentIds = [];
+    private Dictionary<Guid, string> deploymentNames = [];
+    private Dictionary<Guid, string> flowNameOfDeployment = [];
+    private List<string> allTags = [];
+    private readonly List<string> stateTypes = [.. RunQuery.StateTypes];
+    private string? userId;
+    private string? error;
+    private readonly CancellationTokenSource disposed = new();
+
+    // Critères (reflétés dans l'URL).
+    private string search = "";
+    private List<string> states = [];
+    private List<Guid> selectedDeployments = [];
+    private List<string> selectedTags = [];
+    private string period = RunQuery.DefaultPeriod;
+    private bool mine;
+    private string sort = RunQuery.DefaultSort;
+    private int page = 1;
+    private int pageSize = DefaultPageSize;
+
+    private RunQuery Query => new(search, states, selectedDeployments, selectedTags, period,
+        mine ? userId : null, sort, page, pageSize);
+
+    // Page affichée.
+    private FlowRunPage? runs;
+    private Dictionary<Guid, List<Artifact>> artifacts = [];
+    private string? runsError;
+    /// <summary>Numéro du dernier chargement : une réponse plus ancienne (frappe rapide) est ignorée.</summary>
+    private int loadVersion;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var workspaceChanged = Workspace != loadedWorkspace;
+        if (!workspaceChanged && writtenUris.Contains(Navigation.Uri))
+            return; // URL écrite par la page : les runs sont déjà chargés par CriteriaChangedAsync
+
+        ReadCriteriaFromQuery();
+        writtenUris.Clear();
+        if (!workspaceChanged)
+        {
+            await LoadRunsAsync();
+            return;
+        }
+
+        // Changement de workspace : même composant, nouvelles données.
+        loadedWorkspace = Workspace;
+        deployments = null;
+        runs = null;
+        error = null;
+
+        try
+        {
+            userId = (await Api.GetUserAsync()).Id;
+            var list = await Api.GetDeploymentsAsync(Workspace);
+            var flows = (await Api.GetFlowsAsync(Workspace, list.Select(d => d.FlowId))).ToDictionary(f => f.Id, f => f.Name);
+            var byName = StringComparer.CurrentCultureIgnoreCase;
+            deploymentIds = list.OrderBy(d => d.Name, byName).ThenBy(d => flows.GetValueOrDefault(d.FlowId), byName).Select(d => d.Id).ToList();
+            deploymentNames = list.ToDictionary(d => d.Id, d => d.Name);
+            flowNameOfDeployment = list.ToDictionary(d => d.Id, d => flows.GetValueOrDefault(d.FlowId, ""));
+            allTags = list.SelectMany(d => d.Tags ?? []).Distinct().Order(StringComparer.CurrentCulture).ToList();
+            deployments = list;
+            await LoadRunsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.Describe(ex);
+        }
+    }
+
+    protected override void OnInitialized() => _ = RefreshPeriodicallyAsync();
+
+    private string? Meta() => runs is null ? null : $"{runs.Count} exécution{(runs.Count > 1 ? "s" : "")}";
+
+    private string FlowNameOf(Guid deploymentId) => flowNameOfDeployment.GetValueOrDefault(deploymentId, "");
+
+    /// <summary>Tags du run, sans celui de l'auteur (colonne « Lancé par »).</summary>
+    private static List<string> DisplayedTags(FlowRun run) =>
+        (run.Tags ?? []).Where(t => !t.StartsWith(WurthFrance.PrefectGateway.Core.Filtering.PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)).ToList();
+
+    private string DateTitle(FlowRun run) => run.StartTime is { } start
+        ? $"Début : {Formatting.FormatFullDate(start, Browser.TimeZone)}"
+        : $"Prévu : {Formatting.FormatFullDate(run.ExpectedStartTime, Browser.TimeZone)}";
+
+    private static string AuthorIcon(RunAuthor.Kind kind) => kind switch
+    {
+        RunAuthor.Kind.Schedule => "clock",
+        RunAuthor.Kind.Automation => "zap",
+        _ => "user",
+    };
+
+    // ---------- Critères ----------
+
+    private void ReadCriteriaFromQuery()
+    {
+        search = QueryText ?? "";
+        states = (QueryStates ?? []).Where(RunQuery.StateTypes.Contains).Distinct().ToList();
+        selectedDeployments = (QueryDeployments ?? []).Distinct().ToList();
+        selectedTags = (QueryTags ?? []).Distinct(StringComparer.Ordinal).ToList();
+        period = RunQuery.Periods.Any(p => p.Key == QueryPeriod) ? QueryPeriod! : RunQuery.DefaultPeriod;
+        mine = QueryMine == true;
+        sort = RunQuery.Sorts.Any(s => s.Key == QuerySort) ? QuerySort! : RunQuery.DefaultSort;
+        pageSize = QuerySize is { } size && PageSizes.Contains(size) ? size : DefaultPageSize;
+        page = Math.Max(1, QueryPage ?? 1);
+    }
+
+    private Task OnSearchAsync(string? value)
+    {
+        search = value ?? "";
+        return FilterChangedAsync();
+    }
+
+    private Task SetStatesAsync(IReadOnlyList<string> value)
+    {
+        states = value.ToList();
+        return FilterChangedAsync();
+    }
+
+    private Task SetDeploymentsAsync(IReadOnlyList<Guid> value)
+    {
+        selectedDeployments = value.ToList();
+        return FilterChangedAsync();
+    }
+
+    private Task SetTagsAsync(IReadOnlyList<string> value)
+    {
+        selectedTags = value.ToList();
+        return FilterChangedAsync();
+    }
+
+    private Task SetPeriodAsync(string value)
+    {
+        period = value;
+        return FilterChangedAsync();
+    }
+
+    private Task ToggleMineAsync()
+    {
+        mine = !mine;
+        return FilterChangedAsync();
+    }
+
+    private Task ResetFiltersAsync()
+    {
+        search = "";
+        states = [];
+        selectedDeployments = [];
+        selectedTags = [];
+        period = RunQuery.DefaultPeriod;
+        mine = false;
+        return FilterChangedAsync();
+    }
+
+    private Task SetSortAsync(string value)
+    {
+        sort = value;
+        return FilterChangedAsync();
+    }
+
+    private Task FilterChangedAsync()
+    {
+        page = 1;
+        return CriteriaChangedAsync();
+    }
+
+    private Task SetPageAsync(int value)
+    {
+        page = value;
+        return CriteriaChangedAsync();
+    }
+
+    private Task SetPageSizeAsync(int value)
+    {
+        pageSize = value;
+        page = 1;
+        return CriteriaChangedAsync();
+    }
+
+    /// <summary>Met l'URL à jour (sans nouvelle entrée d'historique) et recharge la page de runs.</summary>
+    private async Task CriteriaChangedAsync()
+    {
+        var uri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["q"] = search.Length > 0 ? search : null,
+            ["state"] = states.Count > 0 ? states.ToArray() : null,
+            ["flow"] = selectedDeployments.Count > 0 ? selectedDeployments.ToArray() : null,
+            ["tag"] = selectedTags.Count > 0 ? selectedTags.ToArray() : null,
+            ["period"] = period != RunQuery.DefaultPeriod ? period : null,
+            ["mine"] = mine ? true : null,
+            ["sort"] = sort != RunQuery.DefaultSort ? sort : null,
+            ["page"] = page > 1 ? page : null,
+            ["size"] = pageSize != DefaultPageSize ? pageSize : null,
+        });
+        writtenUris.Add(uri);
+        Navigation.NavigateTo(uri, replace: true);
+        await LoadRunsAsync();
+    }
+
+    // ---------- Données ----------
+
+    /// <summary>Charge la page de runs des critères courants, puis les artefacts de ces runs.</summary>
+    private async Task LoadRunsAsync(bool quiet = false)
+    {
+        if (deployments is null)
+            return;
+        var version = ++loadVersion;
+        try
+        {
+            var loaded = await Api.GetFlowRunPageAsync(Workspace, Query, disposed.Token);
+            // Page au-delà de la dernière (filtre plus restrictif, runs supprimés) : on revient à la dernière.
+            if (loaded.Results.Count == 0 && page > 1 && loaded.Pages >= 1 && page > loaded.Pages)
+            {
+                page = loaded.Pages;
+                loaded = await Api.GetFlowRunPageAsync(Workspace, Query, disposed.Token);
+            }
+            var loadedArtifacts = await Api.GetArtifactsByRunAsync(Workspace, loaded.Results.Select(r => r.Id), disposed.Token);
+            if (version != loadVersion)
+                return;
+            runs = loaded;
+            artifacts = loadedArtifacts;
+            runsError = null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Rafraîchissement : on garde l'affichage précédent, le prochain réessaiera.
+            if (!quiet && version == loadVersion)
+                runsError = ErrorMessages.Describe(ex);
+        }
+    }
+
+    private async Task RefreshPeriodicallyAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(disposed.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (runs is null)
+                        return;
+                    await LoadRunsAsync(quiet: true);
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // page fermée
+        }
+    }
+
+    public void Dispose() => disposed.Cancel();
 }

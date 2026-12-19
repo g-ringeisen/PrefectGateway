@@ -28,7 +28,7 @@ public static class ErrorMessages
     /// <summary>Erreur d'une action sur un run (annuler, réessayer, changer l'état).</summary>
     public static string DescribeRunAction(Exception error) => error switch
     {
-        PrefectApiException { StatusCode: 409 } => "Le run doit être terminé pour cette action. Actualisez la page.",
+        PrefectApiException { StatusCode: 409 } => "L'exécution doit être terminée pour cette action. Actualisez la page.",
         PrefectApiException { StatusCode: 400 or 422 } e => $"Prefect a refusé l'action : {e.Message}",
         _ => Describe(error),
     };
