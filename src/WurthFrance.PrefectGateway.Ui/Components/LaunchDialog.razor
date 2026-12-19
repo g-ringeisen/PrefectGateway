@@ -3,10 +3,13 @@
 @inject BrowserSettings Browser
 @inject ToastService Toasts
 
-@* Fenêtre modale Bootstrap affichée par Blazor (classe "show") : pas de JavaScript Bootstrap. *@
+@*
+    Fenêtre modale Bootstrap affichée par Blazor (classe "show") : pas de JavaScript Bootstrap.
+    Le focus est placé dans la fenêtre à l'ouverture, pour que Échap la ferme.
+*@
 <div class="modal-backdrop fade show"></div>
 <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="launch-title"
-     @onkeydown="OnKeyDown">
+     @ref="dialog" @onkeydown="OnKeyDown">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <form class="modal-content" @onsubmit="SubmitAsync" novalidate>
             <div class="modal-header">
@@ -86,6 +89,13 @@
     private string? whenError;
     private string? launchError;
     private bool pending;
+    private ElementReference dialog;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await dialog.FocusAsync();
+    }
 
     protected override void OnInitialized() =>
         fields = ParameterSchema.CreateFields(Deployment.ParameterOpenapiSchema, Deployment.Parameters, Browser.TimeZone);
