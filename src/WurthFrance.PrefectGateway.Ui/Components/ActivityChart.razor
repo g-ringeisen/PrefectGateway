@@ -1,0 +1,53 @@
+@*
+    Activité récente d'un déploiement (voir Services/RunActivity.cs) : une barre par run, colorée selon l'état,
+    de hauteur proportionnelle à la durée. Infobulle : nom, état, date et durée du run.
+*@
+@inject BrowserSettings Browser
+
+<div class="activity-chart" role="img" aria-label="@Summary()">
+    @foreach (var bar in bars)
+    {
+        if (bar.Run is { } run)
+        {
+            var tone = StateBadge.Tone(run.StateType) ?? "pending";
+            <span class="activity-bar" title="@Tooltip(run)"
+                  style="height: @Height(bar.Height); background-color: var(--pg-state-@(tone)-bar)"></span>
+        }
+        else
+        {
+            <span class="activity-bar empty"></span>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>Runs du plus récent au plus ancien ; null pendant le chargement.</summary>
+    [Parameter] public IReadOnlyList<FlowRun>? Runs { get; set; }
+
+    private IReadOnlyList<RunActivity.Bar> bars = [];
+
+    protected override void OnParametersSet() => bars = RunActivity.Build(Runs ?? []);
+
+    /// <summary>Hauteur CSS : d'un point (6 px, run instantané) à toute la hauteur du graphique.</summary>
+    private static string Height(double ratio) =>
+        FormattableString.Invariant($"calc(6px + {Math.Clamp(ratio, 0, 1) * 100:0.#}% - {Math.Clamp(ratio, 0, 1) * 6:0.#}px)");
+
+    private string Tooltip(FlowRun run)
+    {
+        var date = run.StartTime ?? run.ExpectedStartTime;
+        var duration = run.StartTime is null ? "" : $" · {Formatting.FormatDuration(RunActivity.Duration(run))}";
+        var state = run.StateType is null ? "" : StateBadge.Label(run.StateType, run.StateName);
+        return $"{run.Name}\n{state} · {Formatting.FormatFullDate(date, Browser.TimeZone)}{duration}";
+    }
+
+    private string Summary()
+    {
+        var runs = bars.Where(b => b.Run is not null).Select(b => b.Run!).ToList();
+        if (runs.Count == 0)
+            return "Aucun run récent";
+        var states = runs
+            .GroupBy(r => r.StateType is null ? "?" : StateBadge.Label(r.StateType, r.StateName))
+            .Select(g => $"{g.Key} : {g.Count()}");
+        return $"{(runs.Count > 1 ? $"{runs.Count} derniers runs" : "Dernier run")} — {string.Join(", ", states)}";
+    }
+}

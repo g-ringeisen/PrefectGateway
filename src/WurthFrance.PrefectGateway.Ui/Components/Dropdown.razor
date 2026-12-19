@@ -1,6 +1,7 @@
 @*
     Menu déroulant Bootstrap piloté par Blazor (sans le JavaScript de Bootstrap) : un bouton ouvre le menu,
     un clic sur un élément ou en dehors le referme, Échap aussi.
+    CloseOnSelect="false" : le menu reste ouvert au clic sur un élément (cases à cocher).
     Contenu : éléments Bootstrap (dropdown-item, dropdown-header, dropdown-divider, dropdown-item-text).
 *@
 <div class="dropdown" @onkeydown="OnKeyDown">
@@ -13,7 +14,7 @@
         <div class="dropdown-backdrop" @onclick="Close"></div>
         @* data-bs-popper="static" : position sous le bouton, calculée par la CSS de Bootstrap. *@
         <div class="dropdown-menu show @(AlignEnd ? "dropdown-menu-end" : "") @MenuClass" data-bs-popper="static"
-             role="menu" @onclick="Close">
+             role="menu" @onclick="OnMenuClick">
             @ChildContent
         </div>
     }
@@ -26,10 +27,17 @@
     [Parameter] public string? MenuClass { get; set; }
     [Parameter] public string? Label { get; set; }
     [Parameter] public bool AlignEnd { get; set; }
+    [Parameter] public bool CloseOnSelect { get; set; } = true;
 
     private bool open;
 
     private void Close() => open = false;
+
+    private void OnMenuClick()
+    {
+        if (CloseOnSelect)
+            open = false;
+    }
 
     private void OnKeyDown(KeyboardEventArgs e)
     {

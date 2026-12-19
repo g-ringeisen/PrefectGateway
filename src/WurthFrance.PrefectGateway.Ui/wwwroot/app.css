@@ -21,8 +21,8 @@
 
 /* ---------- 1. Charte appliquée à Bootstrap ---------- */
 
-/* Taille de base 14 px : toutes les tailles Bootstrap (en rem) suivent. */
-html { font-size: 87.5%; }
+/* Taille de base 15,4 px (14 px + 10 %) : toutes les tailles Bootstrap (en rem) suivent. */
+html { font-size: 96.25%; }
 
 :root, [data-bs-theme=light] {
   --bs-body-font-family: "Wuerth Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -55,6 +55,12 @@ html { font-size: 87.5%; }
   --pg-state-crashed-bg: #faece7;   --pg-state-crashed-fg: #712b13;
   --pg-state-cancelled-bg: #efefef; --pg-state-cancelled-fg: #444444;
   --pg-state-paused-bg: #faeeda;    --pg-state-paused-fg: #633806;
+
+  /* États des runs en graphique (barres d'activité) : teintes vives, contraste ≥ 3:1 sur la surface. */
+  --pg-state-scheduled-bar: #d97706; --pg-state-pending-bar: #78716c;
+  --pg-state-running-bar: #2563eb;   --pg-state-completed-bar: #16a34a;
+  --pg-state-failed-bar: #dc2626;    --pg-state-crashed-bar: #ea580c;
+  --pg-state-cancelled-bar: #78716c; --pg-state-paused-bar: #d97706;
 }
 
 [data-bs-theme=dark] {
@@ -82,6 +88,11 @@ html { font-size: 87.5%; }
   --pg-state-crashed-bg: #3d1e12;   --pg-state-crashed-fg: #f0997b;
   --pg-state-cancelled-bg: #2c2c2c; --pg-state-cancelled-fg: #d1d1d1;
   --pg-state-paused-bg: #3a2a10;    --pg-state-paused-fg: #fac775;
+
+  --pg-state-scheduled-bar: #fbbf24; --pg-state-pending-bar: #a8a29e;
+  --pg-state-running-bar: #60a5fa;   --pg-state-completed-bar: #4ade80;
+  --pg-state-failed-bar: #f87171;    --pg-state-crashed-bar: #fb923c;
+  --pg-state-cancelled-bar: #a8a29e; --pg-state-paused-bar: #fbbf24;
 }
 
 /* Surfaces posées sur le fond de page. */
@@ -123,6 +134,9 @@ html { font-size: 87.5%; }
   --bs-btn-disabled-border-color: var(--bs-border-color);
 }
 
+/* Champs de saisie sur fond de surface (Bootstrap prend le fond de page, gris ici). */
+.form-control, .form-select, .input-group-text { background-color: var(--pg-surface); }
+
 /* Champ en lecture seule : grisé comme un champ désactivé. */
 .form-control[readonly] { background-color: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
 
@@ -147,6 +161,8 @@ html, body { height: 100%; }
 .shell-body { display: flex; flex: 1; min-height: 0; }
 .content { flex: 1; min-width: 0; overflow: auto; }
 .content-inner { max-width: 1440px; margin: 0 auto; }
+/* Pages de tableaux (liste des flux…) : toute la largeur disponible. */
+.content-inner:has(> .page-wide) { max-width: none; }
 
 .sidebar { width: 220px; flex-shrink: 0; transition: width 0.15s; }
 .sidebar.collapsed { width: 64px; }
@@ -183,6 +199,31 @@ html, body { height: 100%; }
 /* ---------- États des runs (Components/StateBadge.razor) ---------- */
 
 .state-badge { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+
+/* Badges d'état (StateBadge, DeploymentStatus) : teinte vive de l'état (--pg-tone) sur l'icône ou la pastille,
+   le fond et la bordure ; texte neutre pour rester lisible (contraste ≥ 4,5:1). */
+.tone-badge {
+  color: var(--bs-body-color);
+  background-color: color-mix(in srgb, var(--pg-tone) 14%, var(--pg-surface));
+  border: 1px solid color-mix(in srgb, var(--pg-tone) 45%, var(--pg-surface));
+}
+.tone-badge .icon { color: var(--pg-tone); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pg-tone, currentColor); }
+
+/* Activité récente d'un déploiement (Components/ActivityChart.razor) : une barre par run, alignées en bas. */
+.activity-chart { display: flex; align-items: flex-end; gap: 4px; height: 32px; }
+.activity-bar { width: 6px; flex-shrink: 0; border-radius: 3px; }
+.activity-bar.empty { height: 6px; background: color-mix(in srgb, var(--bs-secondary-color) 30%, transparent); }
+
+/* Filtre par tags (Components/TagFilter.razor) : champ avec puces et suggestions. */
+.tag-filter { position: relative; width: auto; min-width: 16rem; max-width: 32rem; cursor: text; background-color: var(--pg-surface); }
+.tag-filter:focus-within { border-color: #86b7fe; box-shadow: 0 0 0 .25rem rgb(13 110 253 / .25); }
+.tag-filter-input { flex: 1; min-width: 6rem; border: 0; outline: 0; padding: 0; background: transparent; color: inherit; }
+.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding-right: 2px; }
+.tag-chip button { display: inline-flex; padding: 0; border: 0; background: transparent; color: inherit; opacity: .7; }
+.tag-chip button:hover { opacity: 1; }
+.tag-suggestions { max-height: 22rem; overflow-y: auto; min-width: 100%; }
+.tag-suggestions .dropdown-item { cursor: pointer; }
 
 /* ---------- Reconnexion (Components/ReconnectModal.razor) ---------- */
 

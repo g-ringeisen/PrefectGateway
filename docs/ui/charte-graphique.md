@@ -37,6 +37,7 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 │ [réduire «]  │                                                       │
 └──────────────┴───────────────────────────────────────────────────────┘
    220 px (64 px réduit)            contenu, largeur max 1440 px
+                                    (pleine largeur pour les listes en tableau)
 ```
 
 - **Barre supérieure :** logo (version négative en mode sombre) + nom de l'application, sélecteur de
@@ -51,7 +52,7 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 
 | Page | Contenu | Actions |
 |---|---|---|
-| Flux | Nom du déploiement (lien vers le détail), flux Prefect en petit, tags, planification, dernier run (état + date), un picto par artefact du dernier run qui en a produit | Lancer (droit `Run`) |
+| Flux | Tableau pleine largeur, paginé (5 / 10 / 25 / 50 lignes) ; recherche (nom ou tag), filtre par tags (champ à autocomplétion, tags choisis affichés en puces ; flux portant tous ces tags), bouton « Effacer les filtres », tri (A → Z, Z → A, créés, modifiés récemment), critères conservés dans l'URL. Par ligne : nom du déploiement (lien vers le détail), flux Prefect en petit, tags, statut (prêt / non prêt), activité (10 derniers runs en barres colorées selon l'état, hauteur selon la durée, comme Prefect), dernier run (état + date), planification, un picto par artefact du dernier run qui en a produit | Lancer (droit `Run`) |
 | Détail d'un flux | Description (markdown), prochains runs, runs passés (avec un picto par artefact produit) ; à droite : planification, informations, artefacts du dernier run qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
 | Runs | Liste filtrable : état, déploiement, période, « lancés par moi » (tag `gw-user:`) | — |
@@ -104,6 +105,25 @@ suivent la convention de Prefect, pour que les administrateurs s'y retrouvent.
 Le libellé exact affiché est le **nom** de l'état (ex. « Late », « AwaitingRetry » sont des variantes de
 `SCHEDULED`), traduit quand une traduction existe ; la couleur suit le **type**.
 
+Les teintes de texte ci-dessus sont trop sombres pour être distinguées : chaque état a aussi une teinte
+vive (`--pg-state-{état}-bar`), de contraste ≥ 3:1 sur la surface, en clair comme en sombre. Elle sert :
+
+- aux barres d'activité de la liste des flux (barre pleine) ;
+- aux badges d'état (runs, statut des déploiements, classe `tone-badge`) : icône ou pastille dans la teinte
+  vive, fond et bordure teintés (14 % et 45 % de la teinte mêlée à la surface), texte neutre
+  (`--bs-body-color`) pour garder un contraste ≥ 4,5:1.
+
+Les couples fond / texte ci-dessus restent ceux des messages (erreur, avertissement, succès, information).
+
+| État | Barre clair | Barre sombre |
+|---|---|---|
+| `SCHEDULED`, `PAUSED` | `#D97706` | `#FBBF24` |
+| `PENDING`, `CANCELLING`, `CANCELLED` | `#78716C` | `#A8A29E` |
+| `RUNNING` | `#2563EB` | `#60A5FA` |
+| `COMPLETED` | `#16A34A` | `#4ADE80` |
+| `FAILED` | `#DC2626` | `#F87171` |
+| `CRASHED` | `#EA580C` | `#FB923C` |
+
 ### Messages
 
 Erreur : teinte `FAILED`. Avertissement : teinte `SCHEDULED`. Succès : teinte `COMPLETED`.
@@ -113,13 +133,13 @@ Information : teinte `RUNNING`.
 
 | Usage | Police | Taille | Graisse |
 |---|---|---|---|
-| Texte courant, tableaux | Wuerth Sans (repli : police système) | 14 px | 400 (Book) |
-| Libellés, en-têtes de colonnes | idem | 12 px (`small`) | 400, couleur secondaire |
-| Titres de page | idem | 21 px (`fs-4`) | 600 (`fw-semibold`) |
-| Titres de section, de dialogue | idem | 17,5 px (`fs-5`) | 600 |
-| Logs, identifiants, JSON | `ui-monospace, "Cascadia Mono", Consolas, monospace` (`font-monospace`) | 13 px | 400 |
+| Texte courant, tableaux | Wuerth Sans (repli : police système) | 15,4 px | 400 (Book) |
+| Libellés, en-têtes de colonnes | idem | 13,5 px (`small`) | 400, couleur secondaire |
+| Titres de page | idem | 23 px (`fs-4`) | 600 (`fw-semibold`) |
+| Titres de section, de dialogue | idem | 19 px (`fs-5`) | 600 |
+| Logs, identifiants, JSON | `ui-monospace, "Cascadia Mono", Consolas, monospace` (`font-monospace`) | 14,3 px | 400 |
 
-La taille de base est fixée à 14 px (`html { font-size: 87.5% }`) : toutes les tailles Bootstrap, en rem,
+La taille de base est fixée à 15,4 px (`html { font-size: 96.25% }`, 14 px + 10 % après essai le 19/12/2026) : toutes les tailles Bootstrap, en rem,
 en découlent.
 
 Pile de repli : `"Wuerth Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif`.

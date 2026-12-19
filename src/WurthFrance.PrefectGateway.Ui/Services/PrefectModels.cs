@@ -36,7 +36,8 @@ public sealed record FlowRun(
     DateTimeOffset? StartTime,
     DateTimeOffset? ExpectedStartTime,
     double? TotalRunTime = null,
-    List<string>? Tags = null);
+    List<string>? Tags = null,
+    double? EstimatedRunTime = null);
 
 /// <summary>
 /// Artefact produit par un run. <see cref="Type"/> : "markdown", "table", "link", "progress", "image"…

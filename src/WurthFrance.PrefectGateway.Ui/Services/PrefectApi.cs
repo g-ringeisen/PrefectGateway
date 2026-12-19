@@ -84,30 +84,24 @@ public sealed class PrefectApi(
             new { flows = new { id = new { any_ = ids } }, sort = "NAME_ASC", offset = 0, limit = PageSize }, ct);
     }
 
-    /// <summary>Dernier run de chacun des déploiements donnés (un seul appel à Prefect).</summary>
-    public async Task<Dictionary<Guid, FlowRun>> GetLatestRunsAsync(
-        string workspaceId, IEnumerable<Guid> deploymentIds, CancellationToken ct = default)
+    /// <summary>
+    /// Derniers runs déjà partis ou attendus (date prévue passée) de chacun des déploiements donnés,
+    /// du plus récent au plus ancien : alimente la colonne « Activité » (comme l'interface Prefect).
+    /// Un appel par déploiement, en parallèle, pour qu'un déploiement très actif n'éclipse pas les autres.
+    /// </summary>
+    public async Task<Dictionary<Guid, List<FlowRun>>> GetRecentRunsAsync(
+        string workspaceId, IEnumerable<Guid> deploymentIds, int count, CancellationToken ct = default)
     {
-        var ids = deploymentIds.Distinct().ToArray();
-        if (ids.Length == 0)
-            return [];
-
-        var runs = await PostAsync<List<FlowRun>>(workspaceId, "flow_runs/filter", new
+        var now = DateTimeOffset.UtcNow;
+        var calls = deploymentIds.Distinct().Select(async id => (Id: id, Runs: await PostAsync<List<FlowRun>>(workspaceId, "flow_runs/filter", new
         {
-            deployments = new { id = new { any_ = ids } },
+            deployments = new { id = new { any_ = new[] { id } } },
+            flow_runs = new { expected_start_time = new { before_ = now } },
             sort = "EXPECTED_START_TIME_DESC",
             offset = 0,
-            limit = PageSize,
-        }, ct);
-
-        // Triés du plus récent au plus ancien : on garde le premier de chaque déploiement.
-        var latest = new Dictionary<Guid, FlowRun>();
-        foreach (var run in runs)
-        {
-            if (run.DeploymentId is { } id)
-                latest.TryAdd(id, run);
-        }
-        return latest;
+            limit = count,
+        }, ct)));
+        return (await Task.WhenAll(calls)).ToDictionary(r => r.Id, r => r.Runs);
     }
 
     public Task<Deployment> GetDeploymentAsync(string workspaceId, Guid deploymentId, CancellationToken ct = default) =>

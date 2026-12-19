@@ -1,0 +1,24 @@
+@*
+    Statut d'un déploiement Prefect (champ "status") : prêt quand un worker interroge sa file de travail,
+    non prêt sinon (les runs restent alors en attente). Même convention que l'interface Prefect.
+    Teintes vives des graphiques (--pg-state-*-bar) : pastille pleine, fond et bordure teintés, texte neutre.
+*@
+@if (Status is "READY")
+{
+    <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-completed-bar)"
+          title="Un worker interroge la file de ce flux : les runs démarreront.">
+        <span class="status-dot"></span> Prêt
+    </span>
+}
+else if (Status is "NOT_READY")
+{
+    <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-failed-bar)"
+          title="Aucun worker n'interroge la file de ce flux : les runs ne démarreront pas.">
+        <span class="status-dot"></span> Non prêt
+    </span>
+}
+
+@code {
+    /// <summary>"READY" ou "NOT_READY" ; rien n'est affiché sinon.</summary>
+    [Parameter] public string? Status { get; set; }
+}

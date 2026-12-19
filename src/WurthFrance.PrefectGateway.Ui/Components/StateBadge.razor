@@ -1,7 +1,10 @@
-@* État d'un run : toujours icône + libellé + couleur (charte, « États des runs »). *@
+@*
+    État d'un run : toujours icône + libellé + couleur (charte, « États des runs »).
+    Teinte vive de l'état (--pg-state-*-bar) sur l'icône, le fond et la bordure ; texte neutre.
+*@
 @if (Type is not null && States.TryGetValue(Type, out var style))
 {
-    <span class="badge state-badge" style="background-color: var(--pg-state-@(style.Tone)-bg); color: var(--pg-state-@(style.Tone)-fg)" data-state="@Type">
+    <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-@(style.Tone)-bar)" data-state="@Type">
         <Icon Name="@style.Icon" Size="14" Class="@(style.Spin ? "spin" : null)" />
         @Label(Type, Name)
     </span>
@@ -47,6 +50,10 @@ else
         ["Suspended"] = "Suspendu",
         ["TimedOut"] = "Délai dépassé",
     };
+
+    /// <summary>Teinte de la charte pour un type d'état (variables --pg-state-{teinte}-bar, -bg, -fg), null si inconnu.</summary>
+    public static string? Tone(string? type) =>
+        type is not null && States.TryGetValue(type, out var style) ? style.Tone : null;
 
     public static string Label(string type, string? name) =>
         name is not null && NameLabels.TryGetValue(name, out var translated) ? translated
