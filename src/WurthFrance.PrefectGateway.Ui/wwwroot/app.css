@@ -19,6 +19,18 @@
   font-display: swap;
 }
 
+/* Même police pour les badges : ses capitales sont dessinées au-dessus du milieu de la ligne (visible dans un petit cadre).
+   Hauteurs ajustées pour les centrer ; sans la police Würth, la police de repli garde les siennes. */
+@font-face {
+  font-family: "Wuerth Sans Badge";
+  src: url("/brand/WuerthSansVF-Standard.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 83.6%;
+  descent-override: 16.4%;
+}
+
 /* ---------- 1. Charte appliquée à Bootstrap ---------- */
 
 /* Taille de base 15,4 px (14 px + 10 %) : toutes les tailles Bootstrap (en rem) suivent. */
@@ -247,6 +259,7 @@ html, body { height: 100%; }
 
 /* ---------- États des runs (Components/StateBadge.razor) ---------- */
 
+.badge { font-family: "Wuerth Sans Badge", var(--bs-body-font-family); }
 .state-badge { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
 
 /* Badges d'état (StateBadge, DeploymentStatus) : teinte vive de l'état (--pg-tone) sur l'icône ou la pastille,
