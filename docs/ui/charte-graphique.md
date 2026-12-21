@@ -69,7 +69,7 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
 | Exécutions | Tableau paginé côté Prefect ; recherche (nom), filtres état et flux (choix multiples), tags, période (7 derniers jours par défaut, « Toutes les dates » possible), « Mes exécutions » (tag `gw-user:`), tri, critères dans l'URL. Par ligne : nom (lien), flux, tags, état, date, durée, lancé par, artefacts | — |
 | Détail d'une exécution | Log (filtre par niveau, suivi en direct, téléchargement) ; à droite : actions, informations, paramètres, artefacts | Relancer, Réessayer (droit `Run`), Changer l'état (droit `ChangeState`), Annuler l'exécution (droit `Cancel`) |
-| Tableau de bord | Filtres tags et période (24 dernières heures par défaut) ; deux tiers à gauche, un tiers à droite (une colonne sous 1200 px). À gauche : histogramme (une barre par exécution, hauteur selon la durée, nombre de barres selon la largeur disponible), pastilles d'état qui comptent et filtrent (en échec, en retard, en attente, en cours, terminées, annulées, planifiées ; choix multiple ; « Planifiées », la prochaine d'abord, est seule à montrer l'avenir : une durée passée y est prolongée d'autant), liste paginée des exécutions correspondantes (sans pastille choisie : en échec et en retard). À droite : lancement rapide (flux à autocomplétion) et « Mes exécutions manuelles » (tag `gw-user:`, toutes dates, sans les filtres de la page) avec leurs artefacts. Critères dans l'URL | Lancer (droit `Run`) ; un flux sans paramètre part sans dialogue |
+| Tableau de bord | Filtres tags et période (24 dernières heures par défaut) ; deux tiers à gauche, un tiers à droite (une colonne sous 1200 px). À gauche : histogramme (une barre par exécution, hauteur selon la durée, nombre de barres selon la largeur disponible), pastilles d'état qui comptent et filtrent (en échec, en retard, en attente, en cours, terminées, annulées, planifiées ; choix multiple ; « Planifiées », la prochaine d'abord, est seule à montrer l'avenir : une durée passée y est prolongée d'autant), liste paginée des exécutions correspondantes (sans pastille choisie : en échec et en retard, ou « Tout roule, rien à signaler ! »). À droite : lancement rapide (flux à autocomplétion) et « Mes exécutions manuelles » (tag `gw-user:`, toutes dates, sans les filtres de la page) avec leurs artefacts. Critères dans l'URL | Lancer (droit `Run`) ; un flux sans paramètre part sans dialogue |
 | Clés API | Clés de l'utilisateur, création (affichée une seule fois), révocation | Créer une clé |
 
 ## Couleurs
@@ -163,9 +163,9 @@ l'interface.
 
 - Fichiers : `WRT_Line_RGB.svg` (texte noir, mode clair) et `WRT_Line_RGB_neg.svg` (texte blanc, mode
   sombre). Le SVG est préféré à toutes les autres versions (net à toute taille, 2 Ko).
-- Hauteur affichée : 28 px dans la barre supérieure. Le logo n'est ni recoloré, ni déformé, ni placé sur
+- Hauteur visible : 28 px dans la barre supérieure, comme le filet (la marge incluse dans les fichiers est compensée en CSS). Le logo n'est ni recoloré, ni déformé, ni placé sur
   un fond coloré.
-- Le nom « PrefectGateway » suit le logo, séparé par un filet vertical, en Wuerth Sans 600.
+- Le nom « PrefectGateway » suit le logo, séparé par un filet vertical, en Wuerth Sans 600. Sous 576 px, le logo est seul.
 
 ## Icônes
 

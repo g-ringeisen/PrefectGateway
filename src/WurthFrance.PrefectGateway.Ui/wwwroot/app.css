@@ -149,7 +149,16 @@ h1:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
 /* Logo : version claire ou sombre selon le thème. */
-.brand-logo { height: 24px; width: auto; }
+/* Les fichiers du logo ont une marge de 142/545 de leur hauteur sur les quatre côtés : elle est compensée pour que
+   --pg-logo-height soit la hauteur visible, celle du filet qui suit. */
+.brand-logo {
+  --pg-logo-height: 28px;
+  --pg-logo-file-height: calc(var(--pg-logo-height) * 545 / 260.3);
+  height: var(--pg-logo-file-height); width: auto; margin: calc(var(--pg-logo-file-height) * -142.35 / 545);
+}
+.app-name { font-size: larger; }
+/* Téléphone : le logo seul (sans logo, le nom de l'application reste). */
+@media (max-width: 575px) { .brand-logo ~ .vr, .brand-logo ~ .app-name { display: none; } }
 .logo-dark, [data-bs-theme=dark] .logo-light { display: none; }
 [data-bs-theme=dark] .logo-dark { display: inline; }
 
@@ -366,6 +375,13 @@ a.artifact-icon:hover, button.artifact-icon:hover { color: var(--bs-body-color);
 .status-tile[aria-pressed=true] {
   border-color: var(--pg-tone); box-shadow: inset 0 0 0 1px var(--pg-tone);
   background: color-mix(in srgb, var(--pg-tone) 14%, var(--pg-surface));
+}
+
+/* Rien à signaler : liste par défaut vide. */
+.all-clear { display: flex; flex-direction: column; align-items: center; gap: .25rem; padding: 1rem; }
+.all-clear-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; margin-bottom: .5rem; border-radius: 50%;
+  color: var(--pg-state-completed-bar); background: color-mix(in srgb, var(--pg-state-completed-bar) 14%, var(--pg-surface));
 }
 
 /* Liste d'exécutions (Components/RunList.razor) : colonnes alignées, ou deux lignes par exécution en colonne étroite. */

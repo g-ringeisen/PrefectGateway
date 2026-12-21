@@ -85,7 +85,7 @@ else
             else
             {
                 <RunList Workspace="@Workspace" Label="Exécutions de la période" Runs="runs.Page.Results" Artifacts="runs.Artifacts" FlowNames="flowNames"
-                         Empty="@(tags.Count > 0 || statuses.Count > 0 ? "Aucune exécution ne correspond à ces critères." : "Aucune exécution en échec ou en retard sur cette période.")" />
+                         Empty="Aucune exécution ne correspond à ces critères." EmptyContent="@(statuses.Count == 0 ? AllClear : null)" />
                 @if (runs.Page.Count > PageSize)
                 {
                     <Pager Page="page" PageCount="Math.Max(1, runs.Page.Pages)" PageSize="PageSize" PageSizes="[PageSize]" PageChanged="SetPageAsync" />
@@ -222,6 +222,14 @@ else
         if (flowNames.Count > 0)
             await LoadAllAsync();
     }
+
+    /// <summary>Liste par défaut (en échec et en retard) vide : une bonne nouvelle.</summary>
+    private RenderFragment AllClear =>
+        @<div class="all-clear">
+            <span class="all-clear-icon"><Icon Name="check" Size="24" /></span>
+            <p class="fw-semibold text-body mb-0">Tout roule, rien à signaler !</p>
+            <p class="mb-0">Aucun échec ni retard @period.Phrase(Browser.TimeZone)@(tags.Count > 0 ? " pour ces tags" : "").</p>
+        </div>;
 
     private string? StatusHint(RunStatus status) => status.Key == RunStatus.ScheduledKey
         ? period.Kind == RunPeriodKind.Past

@@ -33,7 +33,7 @@
     }
     @if (Runs.Count == 0)
     {
-        <li class="list-group-item text-center text-body-secondary py-4">@Empty</li>
+        <li class="list-group-item text-center text-body-secondary py-4">@(EmptyContent ?? (@<text>@Empty</text>))</li>
     }
 </ul>
 
@@ -50,4 +50,7 @@
 
     /// <summary>Texte de la liste vide.</summary>
     [Parameter] public string Empty { get; set; } = "Aucune exécution.";
+
+    /// <summary>Remplace <see cref="Empty"/> par un contenu mis en forme.</summary>
+    [Parameter] public RenderFragment? EmptyContent { get; set; }
 }

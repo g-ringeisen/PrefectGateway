@@ -3,7 +3,7 @@
 
 <div class="ms-auto">
     <Dropdown ButtonClass="btn avatar rounded-circle bg-body-secondary fw-semibold" MenuClass="user-menu"
-              Label="@($"Menu de {User.DisplayName}")" AlignEnd="true">
+              Label="@($"Menu de {User.DisplayName}")" AlignEnd="true" Caret="false">
         <Trigger>@Initials(User.DisplayName)</Trigger>
         <ChildContent>
             <div class="dropdown-item-text">

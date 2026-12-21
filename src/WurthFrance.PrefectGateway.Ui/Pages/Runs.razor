@@ -67,8 +67,7 @@
                         <Icon Name="x" /> Effacer les filtres
                     </button>
                 }
-                <Dropdown Label="Trier" AlignEnd="true"
-                          ButtonClass="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+                <Dropdown Label="Trier" AlignEnd="true">
                     <Trigger>
                         <Icon Name="arrow-up-down" />
                         @RunQuery.Sorts.First(s => s.Key == sort).Label

@@ -8,6 +8,10 @@
     <button type="button" class="@ButtonClass" aria-haspopup="menu" aria-expanded="@open" aria-label="@Label"
             @onclick="() => open = !open">
         @Trigger
+        @if (Caret)
+        {
+            <Icon Name="chevron-down" Size="14" />
+        }
     </button>
     @if (open)
     {
@@ -23,7 +27,11 @@
 @code {
     [Parameter, EditorRequired] public RenderFragment Trigger { get; set; } = default!;
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
-    [Parameter] public string ButtonClass { get; set; } = "btn btn-sm btn-outline-secondary dropdown-toggle";
+    [Parameter] public string ButtonClass { get; set; } = "btn btn-outline-secondary d-inline-flex align-items-center gap-1";
+
+    /// <summary>Flèche après le contenu du bouton, la même que celle des filtres.</summary>
+    [Parameter] public bool Caret { get; set; } = true;
+
     [Parameter] public string? MenuClass { get; set; }
     [Parameter] public string? Label { get; set; }
     [Parameter] public bool AlignEnd { get; set; }
