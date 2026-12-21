@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using WurthFrance.PrefectGateway.Core.Identity;
 using WurthFrance.PrefectGateway.Infrastructure.Prefect;
+using WurthFrance.PrefectGateway.Ui.Services;
 
 namespace WurthFrance.PrefectGateway.IntegrationTests;
 
@@ -111,6 +112,32 @@ public sealed class EntryParityTests : IDisposable
         Assert.Contains(D.RunDaily, ids);
         Assert.DoesNotContain(D.RunInternal, ids);
         Assert.Equal(ids.Count, result.Body.GetProperty("count").GetInt32());
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Entries))]
+    public async Task Paginated_deployments_are_restricted_to_the_user_scope(string entry)
+    {
+        RequirePrefect();
+
+        async Task<(Guid[] Ids, int Count, int Pages)> PageAsync(DeploymentQuery query)
+        {
+            var result = await SendAsync(entry, "alice", HttpMethod.Post, "deployments/paginate", query.ToPaginateBody());
+            Assert.Equal(200, result.StatusCode);
+            return (result.Body.GetProperty("results").EnumerateArray().Select(d => d.GetProperty("id").GetGuid()).ToArray(),
+                result.Body.GetProperty("count").GetInt32(), result.Body.GetProperty("pages").GetInt32());
+        }
+
+        // Corps de la page Flux (DeploymentQuery). Le flux Etl contient aussi Internal, hors de la portée d'alice : ni listé, ni compté.
+        var query = new DeploymentQuery(D.EtlFlowName, [], DeploymentQuery.DefaultSort, 1, 1);
+        var first = await PageAsync(query);
+        Assert.Equal([D.FinanceDaily], first.Ids);
+        Assert.Equal((2, 2), (first.Count, first.Pages));
+        Assert.Equal([D.FinanceMonthly], (await PageAsync(query with { Page = 2 })).Ids);
+
+        Assert.Equal([D.FinanceMonthly], (await PageAsync(query with { Search = "MONTH", PageSize = 25 })).Ids);
+        Assert.Equal([D.FinanceMonthly], (await PageAsync(query with { Search = "", Tags = [D.FinanceTag, "other"], PageSize = 25 })).Ids);
+        Assert.Empty((await PageAsync(query with { Search = "internal", PageSize = 25 })).Ids);
     }
 
     [SkippableTheory]

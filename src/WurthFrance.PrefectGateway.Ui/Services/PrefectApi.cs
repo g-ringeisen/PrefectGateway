@@ -88,17 +88,55 @@ public sealed class PrefectApi(
 
     // ---------- Prefect ----------
 
-    public Task<List<Deployment>> GetDeploymentsAsync(string workspaceId, CancellationToken ct = default) =>
-        PostAsync<List<Deployment>>(workspaceId, "deployments/filter",
-            new { sort = "NAME_ASC", offset = 0, limit = PageSize }, ct);
+    /// <summary>
+    /// Tous les déploiements visibles, triés par nom (noms, tags et choix des filtres). Lus par pages de 200, du plus récent
+    /// au plus ancien : contrairement au nom, la date de création départage les déploiements d'une page à l'autre.
+    /// Pour une liste paginée : <see cref="GetDeploymentPageAsync"/>.
+    /// </summary>
+    public async Task<List<Deployment>> GetDeploymentsAsync(string workspaceId, CancellationToken ct = default)
+    {
+        var all = await ReadAllAsync(offset => PostAsync<List<Deployment>>(workspaceId, "deployments/filter",
+            new { sort = "CREATED_DESC", offset, limit = PageSize }, ct), PageSize);
+        // Un déploiement créé pendant la lecture décale les pages : le même peut être lu deux fois.
+        return all.DistinctBy(d => d.Id).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>Une page de déploiements selon les critères de la liste des flux (filtrés, triés et paginés par Prefect).</summary>
+    public Task<DeploymentPage> GetDeploymentPageAsync(string workspaceId, DeploymentQuery query, CancellationToken ct = default) =>
+        PostAsync<DeploymentPage>(workspaceId, "deployments/paginate", query.ToPaginateBody(), ct);
+
+    /// <summary>Les déploiements donnés (200 au plus), dans l'ordre demandé ; ceux qui n'existent plus sont absents.</summary>
+    public async Task<List<Deployment>> GetDeploymentsByIdAsync(string workspaceId, IReadOnlyList<Guid> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0)
+            return [];
+        var found = (await PostAsync<List<Deployment>>(workspaceId, "deployments/filter",
+            new { deployments = new { id = new { any_ = ids } }, offset = 0, limit = PageSize }, ct)).ToDictionary(d => d.Id);
+        return ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
+    }
 
     public async Task<List<Flow>> GetFlowsAsync(string workspaceId, IEnumerable<Guid> flowIds, CancellationToken ct = default)
     {
-        var ids = flowIds.Distinct().ToArray();
-        if (ids.Length == 0)
-            return [];
-        return await PostAsync<List<Flow>>(workspaceId, "flows/filter",
-            new { flows = new { id = new { any_ = ids } }, sort = "NAME_ASC", offset = 0, limit = PageSize }, ct);
+        var result = new List<Flow>();
+        foreach (var ids in flowIds.Distinct().Chunk(PageSize))
+        {
+            result.AddRange(await PostAsync<List<Flow>>(workspaceId, "flows/filter",
+                new { flows = new { id = new { any_ = ids } }, sort = "NAME_ASC", offset = 0, limit = PageSize }, ct));
+        }
+        return result;
+    }
+
+    /// <summary>Lit une liste page par page (<paramref name="readPage"/> reçoit la position), jusqu'à une page incomplète.</summary>
+    internal static async Task<List<T>> ReadAllAsync<T>(Func<int, Task<List<T>>> readPage, int pageSize)
+    {
+        var result = new List<T>();
+        while (true)
+        {
+            var page = await readPage(result.Count);
+            result.AddRange(page);
+            if (page.Count < pageSize)
+                return result;
+        }
     }
 
     /// <summary>

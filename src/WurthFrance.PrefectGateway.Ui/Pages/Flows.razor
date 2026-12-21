@@ -3,10 +3,12 @@
     Liste des « flux » : pour l'utilisateur final, un flux est un déploiement Prefect.
     On affiche le nom du déploiement, et en petit le flux Prefect qui l'exécute.
 
-    Tableau pleine largeur, paginé ; barre de filtres au-dessus (comme la page Exécutions) : recherche (nom ou tag), filtre par tags et tri, sur le modèle de
-    l'interface Prefect (tags : Components/TagFilter.razor). Les déploiements accessibles (200 au plus, limite d'une page Prefect) sont chargés
-    une fois ; filtre, tri et pagination se font ici. Activité, dernier run et artefacts ne sont demandés
-    que pour la page affichée. Tout (statut compris) est rafraîchi toutes les 15 s.
+    Tableau pleine largeur, paginé ; barre de filtres au-dessus (comme la page Exécutions) : recherche (nom du déploiement ou du flux),
+    filtre par tags et tri, sur le modèle de l'interface Prefect (tags : Components/TagFilter.razor).
+    Filtrage, tri et pagination sont faits par Prefect (deployments/paginate, voir Services/DeploymentQuery.cs), la garde limitant
+    le résultat aux flux visibles. Exception : l'ordre alphabétique vient de Services/DeploymentIndex.cs (homonymes), et seuls les
+    flux de la page sont demandés à Prefect. La liste complète (index, tags proposés, total) est lue à l'ouverture, puis chaque minute.
+    Activité, dernier run et artefacts ne sont demandés que pour la page affichée, qui n'apparaît qu'une fois complète. Tout (statut compris) est rafraîchi toutes les 5 s.
     Recherche, tags, tri et page sont dans l'URL : on les retrouve en revenant du détail d'un flux.
 *@
 @implements IDisposable
@@ -24,11 +26,11 @@
     {
         <ErrorMessage Message="@error" />
     }
-    else if (deployments is null)
+    else if (!ready || (result is null && listError is null))
     {
         <Loading />
     }
-    else if (deployments.Count == 0)
+    else if (total == 0)
     {
         <EmptyState Title="Aucun flux accessible">
             Vos droits ne couvrent aucun flux de ce workspace. Demandez l'accès à un administrateur Prefect.
@@ -56,10 +58,10 @@
                 <Dropdown Label="Trier" AlignEnd="true">
                     <Trigger>
                         <Icon Name="arrow-up-down" />
-                        @SortOptions[sort]
+                        @DeploymentQuery.Sorts.First(s => s.Key == sort).Label
                     </Trigger>
                     <ChildContent>
-                        @foreach (var (key, label) in SortOptions)
+                        @foreach (var (key, label, _) in DeploymentQuery.Sorts)
                         {
                             <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
                                     aria-current="@(key == sort)" @onclick="() => SetSortAsync(key)">
@@ -75,96 +77,103 @@
             </div>
         </div>
 
-        <div class="card overflow-x-auto">
-            <table class="table table-hover align-middle mb-0">
-                <thead>
-                    <tr class="small">
-                        <th class="fw-normal text-body-secondary ps-3">Flux</th>
-                        <th class="fw-normal text-body-secondary">Statut</th>
-                        <th class="fw-normal text-body-secondary">Activité</th>
-                        <th class="fw-normal text-body-secondary">Dernière exécution</th>
-                        <th class="fw-normal text-body-secondary">Planification</th>
-                        <th class="fw-normal text-body-secondary">Artefacts</th>
-                        <th class="pe-3"><span class="visually-hidden">Actions</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var (deployment, flowName) in pageRows)
-                    {
-                        var runs = recentRuns.GetValueOrDefault(deployment.Id);
-                        var run = runs?.FirstOrDefault();
-                        var runDate = run?.StartTime ?? run?.ExpectedStartTime;
-                        <tr @key="deployment.Id">
-                            <td class="ps-3">
-                                <a class="fw-semibold link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover" href="@DetailUrl(deployment)">@deployment.Name</a>
-                                <div class="small text-body-secondary">@flowName</div>
-                                @if (deployment.Tags is { Count: > 0 } tags)
-                                {
-                                    <div class="d-flex flex-wrap gap-1 mt-1">
-                                        @foreach (var tag in tags)
-                                        {
-                                            <span class="badge fw-normal bg-body-secondary text-body-secondary">@tag</span>
-                                        }
-                                    </div>
-                                }
-                            </td>
-                            <td class="text-nowrap"><DeploymentStatus Status="@deployment.Status" /></td>
-                            <td>
-                                @if (runs is not null)
-                                {
-                                    <ActivityChart Workspace="@Workspace" Runs="runs" />
-                                }
-                            </td>
-                            <td class="text-nowrap">
-                                @if (runs is not null)
-                                {
-                                    <StateBadge Type="@run?.StateType" Name="@run?.StateName" />
-                                    @if (run is not null)
+        @if (listError is not null)
+        {
+            <ErrorMessage Message="@listError" />
+        }
+        else if (result is not null)
+        {
+            <div class="card overflow-x-auto">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr class="small">
+                            <th class="fw-normal text-body-secondary ps-3">Flux</th>
+                            <th class="fw-normal text-body-secondary">Statut</th>
+                            <th class="fw-normal text-body-secondary">Activité</th>
+                            <th class="fw-normal text-body-secondary">Dernière exécution</th>
+                            <th class="fw-normal text-body-secondary">Planification</th>
+                            <th class="fw-normal text-body-secondary">Artefacts</th>
+                            <th class="pe-3"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (deployment, flowName) in rows)
+                        {
+                            var runs = recentRuns.GetValueOrDefault(deployment.Id);
+                            var run = runs?.FirstOrDefault();
+                            var runDate = run?.StartTime ?? run?.ExpectedStartTime;
+                            <tr @key="deployment.Id">
+                                <td class="ps-3">
+                                    <a class="fw-semibold link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover" href="@DetailUrl(deployment)">@deployment.Name</a>
+                                    <div class="small text-body-secondary">@flowName</div>
+                                    @if (deployment.Tags is { Count: > 0 } tags)
                                     {
-                                        <div class="small text-body-secondary mt-1" title="@Formatting.FormatFullDate(runDate, Browser.TimeZone)">
-                                            <RelativeTime Value="runDate" />
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            @foreach (var tag in tags)
+                                            {
+                                                <span class="badge fw-normal bg-body-secondary text-body-secondary">@tag</span>
+                                            }
                                         </div>
                                     }
-                                }
-                            </td>
-                            <td class="text-body-secondary">
-                                @Formatting.DescribeSchedules(deployment.Schedules)
-                                @if (deployment.Paused)
-                                {
-                                    <span class="small"> (en pause)</span>
-                                }
-                            </td>
-                            <td class="py-1">
-                                <ArtifactIcons Artifacts="@latestArtifacts.GetValueOrDefault(deployment.Id, [])" MoreUrl="@DetailUrl(deployment)" />
-                            </td>
-                            <td class="text-end py-1 pe-3">
-                                @if (runnable.Contains(deployment.Id))
-                                {
-                                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                                            @onclick="() => launching = (deployment, flowName)">
-                                        <Icon Name="play" /> Lancer
-                                    </button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                    @if (pageRows.Count == 0)
-                    {
-                        <tr>
-                            <td colspan="7" class="text-center text-body-secondary py-4">
-                                Aucun flux ne correspond à ces critères.
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        @if (filteredCount > PageSizes[0])
-        {
-            <div class="mt-3">
-                <Pager Page="page" PageCount="PageCount" PageSize="pageSize" PageSizes="PageSizes"
-                       PageChanged="SetPageAsync" PageSizeChanged="SetPageSizeAsync" />
+                                </td>
+                                <td class="text-nowrap"><DeploymentStatus Status="@deployment.Status" /></td>
+                                <td>
+                                    @if (runs is not null)
+                                    {
+                                        <ActivityChart Workspace="@Workspace" Runs="runs" />
+                                    }
+                                </td>
+                                <td class="text-nowrap">
+                                    @if (runs is not null)
+                                    {
+                                        <StateBadge Type="@run?.StateType" Name="@run?.StateName" />
+                                        @if (run is not null)
+                                        {
+                                            <div class="small text-body-secondary mt-1" title="@Formatting.FormatFullDate(runDate, Browser.TimeZone)">
+                                                <RelativeTime Value="runDate" />
+                                            </div>
+                                        }
+                                    }
+                                </td>
+                                <td class="text-body-secondary">
+                                    @Formatting.DescribeSchedules(deployment.Schedules)
+                                    @if (deployment.Paused)
+                                    {
+                                        <span class="small"> (en pause)</span>
+                                    }
+                                </td>
+                                <td class="py-1">
+                                    <ArtifactIcons Artifacts="@latestArtifacts.GetValueOrDefault(deployment.Id, [])" MoreUrl="@DetailUrl(deployment)" />
+                                </td>
+                                <td class="text-end py-1 pe-3">
+                                    @if (runnable.Contains(deployment.Id))
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                                                @onclick="() => launching = (deployment, flowName)">
+                                            <Icon Name="play" /> Lancer
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        @if (rows.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center text-body-secondary py-4">
+                                    Aucun flux ne correspond à ces critères.
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
+            @if (result.Count > PageSizes[0])
+            {
+                <div class="mt-3">
+                    <Pager Page="result.Page" PageCount="Math.Max(1, result.Pages)" PageSize="pageSize" PageSizes="PageSizes"
+                           PageChanged="SetPageAsync" PageSizeChanged="SetPageSizeAsync" />
+                </div>
+            }
         }
     }
 </div>
@@ -172,7 +181,7 @@
 @if (launching is { } launch)
 {
     <LaunchDialog Workspace="@Workspace" Deployment="launch.Deployment" FlowName="@launch.FlowName"
-                  OnClose="() => launching = null" OnLaunched="RefreshPageDataAsync" />
+                  OnClose="() => launching = null" OnLaunched="RefreshAsync" />
 }
 
 @code {
@@ -188,24 +197,24 @@
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private static readonly int[] PageSizes = [5, 10, 25, 50];
-    private const int DefaultPageSize = 25;
-    private const string DefaultSort = "name";
-
-    /// <summary>Tris proposés (clé dans l'URL → libellé), comme le menu de tri de Prefect.</summary>
-    private static readonly Dictionary<string, string> SortOptions = new()
-    {
-        ["name"] = "A → Z",
-        ["name-desc"] = "Z → A",
-        ["created"] = "Créés récemment",
-        ["updated"] = "Modifiés récemment",
-    };
+    private const int DefaultPageSize = 10;
+    /// <summary>La liste complète est lourde (schémas de paramètres compris) : relue moins souvent que la page affichée.</summary>
+    private static readonly TimeSpan IndexLifetime = TimeSpan.FromMinutes(1);
+    /// <summary>Pause dans la frappe avant de lancer la recherche : évite un appel à Prefect par caractère.</summary>
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(300);
 
     private string? loadedWorkspace;
-    /// <summary>Dernière URL écrite par la page : une autre URL (lien du menu, retour arrière) relit les critères.</summary>
-    private string? writtenUri;
-    private List<Deployment>? deployments;
-    private Dictionary<Guid, string> flowNames = [];
+    /// <summary>
+    /// URL écrites par la page depuis la dernière lecture des critères (voir Runs.razor). Une autre URL (lien du menu,
+    /// retour arrière) relit les critères.
+    /// </summary>
+    private readonly HashSet<string> writtenUris = [];
+    private bool ready;
+    private DeploymentIndex index = new([]);
+    private DateTimeOffset indexExpires;
     private List<string> allTags = [];
+    /// <summary>Nombre de flux visibles, sans filtre.</summary>
+    private int total;
     private IReadOnlySet<Guid> runnable = new HashSet<Guid>();
     private string? error;
     private (Deployment Deployment, string FlowName)? launching;
@@ -215,69 +224,80 @@
     // Critères (reflétés dans l'URL).
     private string search = "";
     private List<string> selectedTags = [];
-    private bool HasFilters => search.Length > 0 || selectedTags.Count > 0;
-    private string sort = DefaultSort;
+    private string sort = DeploymentQuery.DefaultSort;
     private int page = 1;
     private int pageSize = DefaultPageSize;
+    /// <summary>Change à chaque critère modifié : une recherche en attente (<see cref="SearchDelay"/>) devenue périmée est abandonnée.</summary>
+    private int criteriaVersion;
 
-    // Lignes affichées.
-    private List<(Deployment Deployment, string FlowName)> pageRows = [];
-    private int filteredCount;
-    private int PageCount => Math.Max(1, (filteredCount + pageSize - 1) / pageSize);
+    private DeploymentQuery Query => new(search, selectedTags, sort, page, pageSize);
+    private bool HasFilters => Query.HasFilters;
 
-    // Données par déploiement, chargées pour les pages vues (cache conservé d'une page à l'autre).
+    // Page affichée.
+    private DeploymentPage? result;
+    private List<(Deployment Deployment, string FlowName)> rows = [];
+    private string? listError;
+    /// <summary>Numéro du dernier chargement : une réponse plus ancienne est ignorée.</summary>
+    private int loadVersion;
+
+    // Données des pages vues (cache conservé d'une page à l'autre).
+    private Dictionary<Guid, string> flowNames = [];
     private Dictionary<Guid, List<FlowRun>> recentRuns = [];
     private Dictionary<Guid, List<Artifact>> latestArtifacts = [];
     private readonly HashSet<Guid> artifactsLoaded = [];
-    private readonly HashSet<Guid> loading = [];
 
     protected override async Task OnParametersSetAsync()
     {
         var workspaceChanged = Workspace != loadedWorkspace;
-        if (workspaceChanged || Navigation.Uri != writtenUri)
-            ReadCriteriaFromQuery();
+        if (!workspaceChanged && writtenUris.Contains(Navigation.Uri))
+            return; // URL écrite par la page : la liste est déjà chargée par CriteriaChangedAsync
 
+        ReadCriteriaFromQuery();
+        writtenUris.Clear();
         if (!workspaceChanged)
         {
-            ApplyCriteria();
-            await LoadPageDataAsync();
+            await LoadPageAsync();
             return;
         }
 
         // Changement de workspace : même composant, nouvelles données.
-        loadedWorkspace = Workspace;
-        deployments = null;
-        error = null;
+        var workspace = loadedWorkspace = Workspace;
+        ready = false;
+        loadVersion++; // un chargement en cours pour l'ancien workspace est ignoré
+        result = null;
+        rows = [];
+        error = listError = null;
         launching = null;
+        flowNames = [];
         recentRuns = [];
         latestArtifacts = [];
         artifactsLoaded.Clear();
 
         try
         {
-            var list = await Api.GetDeploymentsAsync(Workspace);
-            var flows = await Api.GetFlowsAsync(Workspace, list.Select(d => d.FlowId));
-            flowNames = flows.ToDictionary(f => f.Id, f => f.Name);
-            runnable = await Api.GetRunnableDeploymentsAsync(Workspace);
-            allTags = list.SelectMany(d => d.Tags ?? []).Distinct().Order(StringComparer.CurrentCulture).ToList();
-            deployments = list;
-            ApplyCriteria();
-            await LoadPageDataAsync();
+            var runnableTask = Api.GetRunnableDeploymentsAsync(workspace, disposed.Token);
+            await Task.WhenAll(LoadIndexAsync(workspace), runnableTask);
+            if (workspace != Workspace)
+                return;
+            runnable = await runnableTask;
+            ready = true;
+            await LoadPageAsync();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            error = ErrorMessages.Describe(ex);
+            if (workspace == Workspace)
+                error = ErrorMessages.Describe(ex);
         }
     }
 
-    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshPageDataAsync));
+    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshAsync));
 
     private string? Meta()
     {
-        if (deployments is null)
+        if (!ready || result is null)
             return null;
-        var visible = $"{deployments.Count} visible{(deployments.Count > 1 ? "s" : "")}";
-        return filteredCount == deployments.Count ? visible : $"{filteredCount} sur {visible}";
+        var visible = $"{total} visible{(total > 1 ? "s" : "")}";
+        return HasFilters ? $"{result.Count} sur {visible}" : visible;
     }
 
     private string DetailUrl(Deployment deployment) => FlowDetail.Url(Workspace, deployment.Id);
@@ -288,16 +308,20 @@
     {
         search = QueryText ?? "";
         selectedTags = (QueryTags ?? []).Distinct(StringComparer.Ordinal).ToList();
-        sort = QuerySort is not null && SortOptions.ContainsKey(QuerySort) ? QuerySort : DefaultSort;
+        sort = DeploymentQuery.Sorts.Any(s => s.Key == QuerySort) ? QuerySort! : DeploymentQuery.DefaultSort;
         pageSize = QuerySize is { } size && PageSizes.Contains(size) ? size : DefaultPageSize;
         page = Math.Max(1, QueryPage ?? 1);
+        criteriaVersion++;
     }
 
-    private Task OnSearchAsync(string? value)
+    private async Task OnSearchAsync(string? value)
     {
         search = value ?? "";
         page = 1;
-        return CriteriaChangedAsync();
+        var version = ++criteriaVersion;
+        await Task.Delay(SearchDelay);
+        if (version == criteriaVersion && !disposed.IsCancellationRequested)
+            await CriteriaChangedAsync();
     }
 
     private Task SetTagsAsync(IReadOnlyList<string> tags)
@@ -335,91 +359,111 @@
         return CriteriaChangedAsync();
     }
 
-    /// <summary>Recalcule les lignes, met l'URL à jour (sans nouvelle entrée d'historique) et charge la page.</summary>
+    /// <summary>Met l'URL à jour (sans nouvelle entrée d'historique) et recharge la page.</summary>
     private async Task CriteriaChangedAsync()
     {
-        ApplyCriteria();
-        writtenUri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        criteriaVersion++;
+        var uri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
             ["q"] = search.Length > 0 ? search : null,
             ["tag"] = selectedTags.Count > 0 ? selectedTags.ToArray() : null,
-            ["sort"] = sort != DefaultSort ? sort : null,
+            ["sort"] = sort != DeploymentQuery.DefaultSort ? sort : null,
             ["page"] = page > 1 ? page : null,
             ["size"] = pageSize != DefaultPageSize ? pageSize : null,
         });
-        Navigation.NavigateTo(writtenUri, replace: true);
-        await LoadPageDataAsync();
-    }
-
-    /// <summary>Filtre (recherche + tags), trie, puis découpe la page courante.</summary>
-    private void ApplyCriteria()
-    {
-        if (deployments is null)
-            return;
-
-        var needle = search.Trim();
-        var rows = deployments
-            .Select(d => (Deployment: d, FlowName: flowNames.GetValueOrDefault(d.FlowId, "…")))
-            .Where(row => needle.Length == 0
-                          || $"{row.FlowName}/{row.Deployment.Name}".Contains(needle, StringComparison.OrdinalIgnoreCase)
-                          || (row.Deployment.Tags ?? []).Any(t => t.Contains(needle, StringComparison.OrdinalIgnoreCase)))
-            .Where(row => selectedTags.All(tag => row.Deployment.Tags?.Contains(tag) == true));
-
-        var byName = StringComparer.CurrentCultureIgnoreCase;
-        var sorted = sort switch
-        {
-            "name-desc" => rows.OrderByDescending(r => r.Deployment.Name, byName).ThenByDescending(r => r.FlowName, byName),
-            "created" => rows.OrderByDescending(r => r.Deployment.Created).ThenBy(r => r.Deployment.Name, byName),
-            "updated" => rows.OrderByDescending(r => r.Deployment.Updated).ThenBy(r => r.Deployment.Name, byName),
-            _ => rows.OrderBy(r => r.Deployment.Name, byName).ThenBy(r => r.FlowName, byName),
-        };
-
-        var all = sorted.ToList();
-        filteredCount = all.Count;
-        page = Math.Clamp(page, 1, PageCount);
-        pageRows = all.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        writtenUris.Add(uri);
+        Navigation.NavigateTo(uri, replace: true);
+        await LoadPageAsync();
     }
 
     // ---------- Données de la page ----------
 
-    /// <summary>Charge activité et artefacts des lignes affichées qui ne sont pas encore en cache.</summary>
-    private async Task LoadPageDataAsync()
+    /// <summary>Lit la liste complète : index du tri par nom, noms des flux, tags proposés et total.</summary>
+    private async Task LoadIndexAsync(string workspace)
     {
-        // Hors cache et pas déjà en cours de chargement (frappe rapide dans la recherche).
-        var missingRuns = pageRows.Select(r => r.Deployment.Id)
-            .Where(id => !recentRuns.ContainsKey(id) && !loading.Contains(id)).ToList();
-        var missingArtifacts = pageRows.Select(r => r.Deployment.Id)
-            .Where(id => !artifactsLoaded.Contains(id) && !loading.Contains(id)).ToList();
-        if (missingRuns.Count == 0 && missingArtifacts.Count == 0)
+        var all = await Api.GetDeploymentsAsync(workspace, disposed.Token);
+        var flows = (await Api.GetFlowsAsync(workspace, all.Select(d => d.FlowId), disposed.Token)).ToDictionary(f => f.Id, f => f.Name);
+        if (workspace != Workspace)
             return;
-        var ids = missingRuns.Union(missingArtifacts).ToList();
-        loading.UnionWith(ids);
+        flowNames = flows;
+        index = new DeploymentIndex(all.Select(d => new DeploymentIndexEntry(d.Id, d.Name, flows.GetValueOrDefault(d.FlowId, ""), d.Tags ?? [])));
+        indexExpires = DateTimeOffset.UtcNow + IndexLifetime;
+        total = all.Count;
+        allTags = all.SelectMany(d => d.Tags ?? []).Distinct().Order(StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>La page demandée, ou la dernière si elle est au-delà (filtre plus restrictif, flux supprimés).</summary>
+    private async Task<DeploymentPage> FetchPageAsync(DeploymentQuery query)
+    {
+        if (query.SortsByName)
+        {
+            var slice = index.GetPage(query);
+            var deployments = await Api.GetDeploymentsByIdAsync(Workspace, slice.Ids, disposed.Token);
+            if (deployments.Count < slice.Ids.Count)
+                indexExpires = default; // flux supprimé depuis : index relu au prochain rafraîchissement
+            return new DeploymentPage(deployments, slice.Count, slice.Pages, slice.Page);
+        }
+
+        var loaded = await Api.GetDeploymentPageAsync(Workspace, query, disposed.Token);
+        if (loaded.Results.Count == 0 && loaded.Pages >= 1 && query.Page > loaded.Pages)
+            loaded = await Api.GetDeploymentPageAsync(Workspace, query with { Page = loaded.Pages }, disposed.Token);
+        return loaded;
+    }
+
+    /// <summary>
+    /// Charge la page de flux des critères courants avec son activité et ses artefacts, puis affiche le tout en une fois
+    /// (l'affichage précédent reste en place d'ici là). Activité et artefacts : ceux qui manquent, ou tous lors d'un
+    /// rafraîchissement (<paramref name="refresh"/>, sans message d'erreur).
+    /// </summary>
+    private async Task LoadPageAsync(bool refresh = false)
+    {
+        if (!ready)
+            return;
+        var version = ++loadVersion;
         try
         {
-            await LoadAsync(missingRuns, missingArtifacts, disposed.Token);
+            var query = Query;
+            var loaded = await FetchPageAsync(query);
+            var unnamed = loaded.Results.Select(d => d.FlowId).Where(id => !flowNames.ContainsKey(id)).ToList();
+            var flowsTask = Api.GetFlowsAsync(Workspace, unnamed, disposed.Token);
+            await Task.WhenAll(flowsTask, LoadPageDataAsync(loaded.Results.Select(d => d.Id).ToList(), refresh));
+            if (version != loadVersion)
+                return;
+
+            foreach (var flow in await flowsTask)
+                flowNames[flow.Id] = flow.Name;
+            result = loaded;
+            page = loaded.Page;
+            rows = loaded.Results.Select(d => (d, flowNames.GetValueOrDefault(d.FlowId, "…"))).ToList();
+            if (!query.HasFilters)
+                total = loaded.Count;
+            listError = null;
+            StateHasChanged();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Erreur passagère : colonnes vides, le prochain rafraîchissement réessaiera.
-        }
-        finally
-        {
-            loading.ExceptWith(ids);
+            // Rafraîchissement : on garde l'affichage précédent, le prochain réessaiera.
+            if (!refresh && version == loadVersion)
+                listError = ErrorMessages.Describe(ex);
         }
     }
 
-    private async Task LoadAsync(IReadOnlyCollection<Guid> runIds, IReadOnlyCollection<Guid> artifactIds, CancellationToken ct)
+    /// <summary>
+    /// Activité et artefacts des déploiements donnés : ceux qui ne sont pas en cache, ou tous (<paramref name="all"/>).
+    /// Une erreur ici n'empêche pas d'afficher la liste : colonnes vides, le prochain rafraîchissement réessaiera.
+    /// </summary>
+    private async Task LoadPageDataAsync(IReadOnlyCollection<Guid> ids, bool all)
     {
-        var runsTask = runIds.Count > 0 ? Api.GetRecentRunsAsync(Workspace, runIds, RunActivity.BarCount, ct) : null;
-        var artifactsTask = artifactIds.Count > 0 ? Api.GetLatestArtifactsByDeploymentAsync(Workspace, artifactIds, ct) : null;
-
-        if (runsTask is not null)
+        var runIds = ids.Where(id => all || !recentRuns.ContainsKey(id)).ToList();
+        var artifactIds = ids.Where(id => all || !artifactsLoaded.Contains(id)).ToList();
+        try
         {
+            var runsTask = Api.GetRecentRunsAsync(Workspace, runIds, RunActivity.BarCount, disposed.Token);
+            var artifactsTask = Api.GetLatestArtifactsByDeploymentAsync(Workspace, artifactIds, disposed.Token);
+            await Task.WhenAll(runsTask, artifactsTask);
+
             foreach (var (id, runs) in await runsTask)
                 recentRuns[id] = runs;
-        }
-        if (artifactsTask is not null)
-        {
             var artifacts = await artifactsTask;
             foreach (var id in artifactIds)
             {
@@ -427,19 +471,18 @@
                 artifactsLoaded.Add(id);
             }
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+        }
     }
 
-    private async Task RefreshPageDataAsync()
+    private async Task RefreshAsync()
     {
-        if (deployments is null || pageRows.Count == 0)
-            return;
         try
         {
-            // Liste rechargée aussi : le statut (prêt / non prêt) et la pause changent sans action ici.
-            deployments = await Api.GetDeploymentsAsync(Workspace, disposed.Token);
-            ApplyCriteria();
-            var ids = pageRows.Select(r => r.Deployment.Id).ToList();
-            await LoadAsync(ids, ids, disposed.Token);
+            if (ready && DateTimeOffset.UtcNow >= indexExpires)
+                await LoadIndexAsync(Workspace);
+            await LoadPageAsync(refresh: true);
             StateHasChanged();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

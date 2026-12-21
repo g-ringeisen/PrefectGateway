@@ -25,6 +25,9 @@ public sealed record Deployment(
 /// <summary>Planification d'un déploiement ; <see cref="Schedule"/> contient "cron", "interval" ou "rrule".</summary>
 public sealed record DeploymentSchedule(bool? Active, JsonObject? Schedule);
 
+/// <summary>Page de déploiements renvoyée par deployments/paginate : ceux de la page, le total et le nombre de pages.</summary>
+public sealed record DeploymentPage(List<Deployment> Results, int Count, int Pages, int Page);
+
 public sealed record Flow(Guid Id, string Name);
 
 public sealed record FlowRun(
