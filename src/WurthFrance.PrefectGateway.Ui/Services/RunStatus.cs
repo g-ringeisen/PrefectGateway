@@ -22,11 +22,11 @@ public sealed record RunStatus(string Key, string Label, string Icon, string Ton
     [
         new("failed", "En échec", "x", "failed", ["FAILED", "CRASHED"]),
         new(LateKey, "En retard", "triangle-alert", "scheduled", []),
+        new(ScheduledKey, "Planifiées", "clock", "scheduled", ["SCHEDULED"]),
         new("pending", "En attente", "hourglass", "pending", ["PENDING", "PAUSED"]),
         new("running", "En cours", "loader", "running", ["RUNNING", "CANCELLING"]),
         new("completed", "Terminées", "check", "completed", ["COMPLETED"]),
         new("cancelled", "Annulées", "ban", "cancelled", ["CANCELLED"]),
-        new(ScheduledKey, "Planifiées", "clock", "scheduled", ["SCHEDULED"]),
     ];
 
     /// <summary>

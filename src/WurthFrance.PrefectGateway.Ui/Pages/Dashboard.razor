@@ -255,7 +255,7 @@ else
         var scope = shown.Count == chart.Count
             ? "Toutes les exécutions de la période"
             : $"{shown.Count} dernières exécutions, depuis le {Formatting.FormatFullDate(shown[^1].ExpectedStartTime, Browser.TimeZone)}";
-        return $"{scope} · hauteur selon la durée (max. {Formatting.FormatDuration(shown.Max(RunActivity.Duration))})";
+        return $"{scope} (durée max. {Formatting.FormatDuration(shown.Max(RunActivity.Duration))})";
     }
 
     // ---------- Critères ----------
