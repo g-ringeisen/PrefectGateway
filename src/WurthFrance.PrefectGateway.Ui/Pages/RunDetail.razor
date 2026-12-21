@@ -1,11 +1,12 @@
 @page "/ui/{Workspace}/runs/{RunId:guid}"
 @*
     Page d'un run, sur la même mise en page que celle d'un flux :
-    - à gauche (largeur restante) : le log du run, filtrable par niveau, téléchargeable, suivi en direct tant que le run évolue ;
+    - à gauche (largeur restante) : la chronologie des tâches, dont le choix filtre le log (rien si le run n'a pas de tâche) ;
+      le log du run, filtrable par niveau, téléchargeable, suivi en direct tant que le run évolue ;
     - à droite (colonne de largeur fixe) : actions, informations, paramètres, artefacts.
       Relancer (nouveau run, droit Run), Réessayer (même run une fois terminé, droit Run),
       Changer l'état (run terminé, droit ChangeState), Annuler (run pas encore terminé, droit Cancel).
-    Tant que le run n'est pas terminé, état, nouveaux logs et artefacts sont relus toutes les 3 s.
+    Tant que le run n'est pas terminé, état, tâches, nouveaux logs et artefacts sont relus toutes les 3 s.
 *@
 @implements IDisposable
 @inject PrefectApi Api
@@ -43,9 +44,26 @@ else
     </PageHeader>
 
     <div class="detail-layout">
-        <section class="card min-w-0 align-self-start w-100" aria-labelledby="log-title">
+        <div class="d-flex flex-column gap-4 min-w-0">
+        @if (timeline is { Tasks.Count: > 0 })
+        {
+            <TaskTimelineCard Timeline="timeline" Selected="@SelectedTask?.Key" SelectedChanged="key => selectedTask = key"
+                              AttemptChanged="SetAttempt" Truncated="tasks.Count >= TaskTimeline.MaxTasks" />
+        }
+        <section class="card min-w-0" aria-labelledby="log-title">
             <div class="card-header d-flex flex-wrap align-items-center gap-2">
-                <h2 id="log-title" class="fs-6 fw-semibold mb-0 me-auto">Log</h2>
+                <h2 id="log-title" class="fs-6 fw-semibold mb-0">Log</h2>
+                <div class="me-auto min-w-0">
+                    @if (SelectedTask is { } chosen)
+                    {
+                        <span class="badge fw-normal bg-body-secondary text-body log-task-chip">
+                            <span class="text-truncate">@chosen.Label</span>
+                            <button type="button" aria-label="Afficher le log de toutes les tâches" title="Afficher tout le log" @onclick="() => selectedTask = null">
+                                <Icon Name="x" Size="12" />
+                            </button>
+                        </span>
+                    }
+                </div>
                 @if (!RunLogs.IsFinal(run.StateType))
                 {
                     <div class="form-check form-switch mb-0 small">
@@ -60,17 +78,18 @@ else
                     }
                 </select>
                 <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                        title="Télécharger le log" disabled="@(logs.Count == 0)" @onclick="DownloadAsync">
+                        title="Télécharger le log complet" disabled="@(logs.Count == 0)" @onclick="DownloadAsync">
                     <Icon Name="download" /> <span class="d-none d-sm-inline">Télécharger</span>
                 </button>
             </div>
 
             <div class="run-log" @ref="logView" tabindex="0" aria-label="Lignes du log">
-                @{ var visible = logs.Where(l => l.Level >= minLevel).ToList(); DateOnly? day = null; }
+                @{ var visible = VisibleLogs(); DateOnly? day = null; }
                 @if (visible.Count == 0)
                 {
                     <p class="text-body-secondary small p-3 mb-0">
-                        @(logs.Count > 0 ? "Aucune ligne à ce niveau."
+                        @(logs.Count > 0 ? (SelectedTask is null ? "Aucune ligne à ce niveau."
+                              : minLevel > 0 ? "Aucune ligne à ce niveau pour cette tâche." : "Cette tâche n'a produit aucun log.")
                           : RunLogs.IsFinal(run.StateType) ? "Cette exécution n'a produit aucun log."
                           : run.StartTime is null ? "L'exécution n'a pas encore démarré." : "Aucun log pour l'instant.")
                     </p>
@@ -102,6 +121,7 @@ else
                 </div>
             }
         </section>
+        </div>
 
         <aside class="d-flex flex-column gap-4 min-w-0">
             @if (canRun && deployment is not null)
@@ -296,6 +316,13 @@ else
     private List<LogEntry> logs = [];
     private Dictionary<Guid, string> taskNames = [];
     private List<Artifact> artifacts = [];
+
+    // Tâches : ligne choisie (clé de TaskTimeline.Row) et tentative affichée (null : la dernière).
+    private List<TaskRun> tasks = [];
+    private TaskTimeline? timeline;
+    private string? selectedTask;
+    private int? taskAttempt;
+    private TaskTimeline.Row? SelectedTask => timeline?.Find(selectedTask);
     private string? error;
     private int minLevel;
     private bool follow = true;
@@ -337,6 +364,10 @@ else
         logs = [];
         taskNames = [];
         artifacts = [];
+        tasks = [];
+        timeline = null;
+        selectedTask = null;
+        taskAttempt = null;
         launching = false;
         confirming = null;
         actionError = null;
@@ -358,6 +389,7 @@ else
                 flowName = (await Api.GetFlowAsync(Workspace, flowId)).Name;
             await LoadLogsAndArtifactsAsync(loadedRun, CancellationToken.None);
             run = loadedRun;
+            BuildTimeline();
             settled = RunLogs.IsFinal(run.StateType);
         }
         catch (Exception ex)
@@ -391,6 +423,7 @@ else
             settled = RunLogs.IsFinal(run.StateType) && RunLogs.IsFinal(refreshed.StateType);
             await LoadLogsAndArtifactsAsync(refreshed, disposed.Token);
             run = refreshed;
+            BuildTimeline();
             StateHasChanged();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -399,9 +432,31 @@ else
         }
     }
 
-    /// <summary>Ajoute les logs pas encore lus (le log ne fait que s'allonger) et relit les artefacts.</summary>
+    /// <summary>Lignes affichées : niveau minimal et, s'il y en a une, tâche (ou groupe) choisie.</summary>
+    private List<LogEntry> VisibleLogs()
+    {
+        var ids = SelectedTask?.TaskIds.ToHashSet();
+        return logs.Where(l => l.Level >= minLevel && (ids is null || l.TaskRunId is { } id && ids.Contains(id))).ToList();
+    }
+
+    /// <summary>Recalcule la chronologie ; un run terminé la borne à sa fin, un run en cours à maintenant.</summary>
+    private void BuildTimeline() =>
+        timeline = TaskTimeline.Build(tasks, taskAttempt, (IsFinal ? run?.EndTime : null) ?? DateTimeOffset.UtcNow);
+
+    private void SetAttempt(int attempt)
+    {
+        // La dernière tentative reste « la dernière » : une nouvelle s'affichera d'elle-même.
+        taskAttempt = attempt == timeline?.Attempts[^1] ? null : attempt;
+        selectedTask = null;
+        BuildTimeline();
+    }
+
+    /// <summary>Relit les tâches et les artefacts, et ajoute les logs pas encore lus (le log ne fait que s'allonger).</summary>
     private async Task LoadLogsAndArtifactsAsync(FlowRun current, CancellationToken ct)
     {
+        tasks = await Api.GetTaskRunsAsync(Workspace, current.Id, TaskTimeline.MaxTasks, ct);
+        foreach (var task in tasks)
+            taskNames[task.Id] = task.Name;
         if (logs.Count < RunLogs.MaxLines)
         {
             var added = await Api.GetLogsAsync(Workspace, current.Id, logs.Count, RunLogs.MaxLines - logs.Count, ct);

@@ -257,7 +257,7 @@ html, body { height: 100%; }
   border: 1px solid color-mix(in srgb, var(--pg-tone) 45%, var(--pg-surface));
 }
 .tone-badge .icon { color: var(--pg-tone); }
-.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pg-tone, currentColor); }
+.status-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--pg-tone, currentColor); }
 
 /* Activité récente d'un déploiement (Components/ActivityChart.razor) : une barre par run, alignées en bas. */
 /* Activité (Components/ActivityChart.razor) : chaque emplacement couvre toute la hauteur, la barre est alignée en bas.
@@ -397,9 +397,40 @@ a.artifact-icon:hover, button.artifact-icon:hover { color: var(--bs-body-color);
 .flow-picker { position: relative; flex: 1; min-width: 0; }
 .flow-picker .dropdown-menu { width: 100%; max-height: 22rem; overflow-y: auto; }
 .flow-picker .dropdown-item { cursor: pointer; }
-.flow-picker .dropdown-item:not(.active) small { color: var(--bs-secondary-color); }
 
 /* ---------- Page d'un run ---------- */
+
+/* Chronologie des tâches (Components/TaskTimelineCard.razor) : nom, piste de temps, durée.
+   Hauteur bornée pour laisser le log visible ; scrollbar-gutter garde l'axe aligné sur les pistes. */
+.task-list { max-height: 19rem; overflow-y: auto; scrollbar-gutter: stable; padding: .25rem 0; }
+.task-row {
+    display: grid; grid-template-columns: minmax(7rem, 2fr) minmax(5rem, 3fr) 5.5rem; align-items: center; gap: .75rem;
+    padding: 0 1rem; min-height: 2rem; font-size: .8125rem;
+}
+@media (max-width: 575.98px) {
+  .task-row { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 4rem; gap: .5rem; }
+}
+.task-list .task-row:hover { background: var(--bs-tertiary-bg); }
+.task-list .task-row.selected { background: var(--bs-secondary-bg); }
+.task-name { display: flex; align-items: center; min-width: 0; }
+.task-name.child { padding-left: 1.5rem; }
+.task-toggle, .task-select { border: 0; background: none; color: inherit; padding: .25rem 0; border-radius: 3px; }
+.task-toggle { width: 1.5rem; flex-shrink: 0; text-align: left; }
+.task-select { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 1; text-align: left; }
+.task-toggle:focus-visible, .task-select:focus-visible { outline: 2px solid var(--bs-focus-ring-color, #86b7fe); }
+.task-state { display: inline-flex; flex-shrink: 0; }
+.task-track { position: relative; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--bs-secondary-color) 12%, transparent); }
+.task-bar { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 3px; }
+.task-duration { text-align: right; white-space: nowrap; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.task-axis {
+    min-height: 0; padding-bottom: .5rem; font-size: .75rem; color: var(--bs-secondary-color);
+    overflow-y: hidden; scrollbar-gutter: stable;
+}
+
+/* Tâche choisie, rappelée dans l'en-tête du log : la croix rend le log complet. */
+.log-task-chip { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; }
+.log-task-chip button { display: inline-flex; padding: 2px; border: 0; background: none; color: inherit; border-radius: 3px; }
+.log-task-chip button:hover { background: var(--bs-tertiary-bg); }
 
 /* Log : par entrée, une ligne d'en-tête (niveau, heure, origine) puis le message sur toute la largeur
    (les traces d'erreur restent lisibles) ; séparateur collant à chaque nouveau jour.

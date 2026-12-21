@@ -2,23 +2,27 @@
     Statut d'un déploiement Prefect (champ "status") : prêt quand un worker interroge sa file de travail,
     non prêt sinon (les runs restent alors en attente). Même convention que l'interface Prefect.
     Teintes vives des graphiques (--pg-state-*-bar) : pastille pleine, fond et bordure teintés, texte neutre.
+    DotOnly : la pastille seule (listes de choix), le libellé restant dans l'infobulle et pour les lecteurs d'écran.
 *@
-@if (Status is "READY")
+@if (Style is var (label, tone, hint))
 {
-    <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-completed-bar)"
-          title="Un worker interroge la file de ce flux : les exécutions démarreront.">
-        <span class="status-dot"></span> Prêt
-    </span>
-}
-else if (Status is "NOT_READY")
-{
-    <span class="badge state-badge tone-badge" style="--pg-tone: var(--pg-state-failed-bar)"
-          title="Aucun worker n'interroge la file de ce flux : les exécutions ne démarreront pas.">
-        <span class="status-dot"></span> Non prêt
+    <span class="@(DotOnly ? "d-inline-flex" : "badge state-badge tone-badge")" style="--pg-tone: var(--pg-state-@(tone)-bar)"
+          title="@(DotOnly ? $"{label} : {char.ToLowerInvariant(hint[0])}{hint[1..]}" : hint)">
+        <span class="status-dot"></span>
+        <span class="@(DotOnly ? "visually-hidden" : null)">@label</span>
     </span>
 }
 
 @code {
     /// <summary>"READY" ou "NOT_READY" ; rien n'est affiché sinon.</summary>
     [Parameter] public string? Status { get; set; }
+
+    [Parameter] public bool DotOnly { get; set; }
+
+    private (string Label, string Tone, string Hint)? Style => Status switch
+    {
+        "READY" => ("Prêt", "completed", "Un worker interroge la file de ce flux : les exécutions démarreront."),
+        "NOT_READY" => ("Non prêt", "failed", "Aucun worker n'interroge la file de ce flux : les exécutions ne démarreront pas."),
+        _ => null,
+    };
 }

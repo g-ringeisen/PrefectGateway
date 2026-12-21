@@ -55,6 +55,10 @@ else
     public static string? Tone(string? type) =>
         type is not null && States.TryGetValue(type, out var style) ? style.Tone : null;
 
+    /// <summary>Picto d'un type d'état, et s'il tourne (état en cours).</summary>
+    public static (string Icon, bool Spin) IconOf(string? type) =>
+        type is not null && States.TryGetValue(type, out var style) ? (style.Icon, style.Spin) : ("circle-dashed", false);
+
     public static string Label(string type, string? name) =>
         name is not null && NameLabels.TryGetValue(name, out var translated) ? translated
         : States.TryGetValue(type, out var style) ? style.Label

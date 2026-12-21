@@ -1,0 +1,10 @@
+@* Icône seule d'un état (mêmes pictos que StateBadge), pour les lignes denses ; le libellé est donné à côté. *@
+<Icon Name="@style.Icon" Size="14" Class="@(style.Spin ? "spin" : null)" />
+
+@code {
+    [Parameter] public string? Type { get; set; }
+
+    private (string Icon, bool Spin) style;
+
+    protected override void OnParametersSet() => style = StateBadge.IconOf(Type);
+}

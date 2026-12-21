@@ -60,8 +60,21 @@ public sealed record RunState(string? Message);
 /// </summary>
 public sealed record LogEntry(Guid Id, DateTimeOffset Timestamp, int Level, string? Message, string? Name, Guid? TaskRunId);
 
-/// <summary>Task run d'un run : seul son nom sert (étiquette des logs).</summary>
-public sealed record TaskRun(Guid Id, string Name);
+/// <summary>
+/// Task run d'un run (chronologie des tâches, étiquette des logs). <see cref="TaskKey"/> est commune aux exécutions d'une même tâche,
+/// <see cref="DynamicKey"/> les distingue. <see cref="FlowRunRunCount"/> : tentative du run qui l'a exécuté (0 tant qu'il n'a pas démarré).
+/// </summary>
+public sealed record TaskRun(
+    Guid Id,
+    string Name,
+    string? TaskKey = null,
+    string? DynamicKey = null,
+    string? StateType = null,
+    string? StateName = null,
+    DateTimeOffset? StartTime = null,
+    DateTimeOffset? EndTime = null,
+    DateTimeOffset? ExpectedStartTime = null,
+    int? FlowRunRunCount = null);
 
 /// <summary>Réponse de Prefect à un changement d'état : "ACCEPT", "REJECT", "ABORT" ou "WAIT".</summary>
 public sealed record OrchestrationResult(string? Status, JsonObject? Details);

@@ -167,6 +167,27 @@ public sealed class PrefectApi(
         return result;
     }
 
+    /// <summary>Tâches du run, toutes tentatives confondues, dans l'ordre de démarrage ; au plus <paramref name="max"/>, par pages de 200.</summary>
+    public async Task<List<TaskRun>> GetTaskRunsAsync(string workspaceId, Guid flowRunId, int max, CancellationToken ct = default)
+    {
+        var result = new Dictionary<Guid, TaskRun>(); // une tâche peut changer de page entre deux appels
+        for (var offset = 0; offset < max; offset += PageSize)
+        {
+            var page = await PostAsync<List<TaskRun>>(workspaceId, "task_runs/filter", new
+            {
+                flow_runs = new { id = new { any_ = new[] { flowRunId } } },
+                sort = "EXPECTED_START_TIME_ASC",
+                offset,
+                limit = Math.Min(PageSize, max - offset),
+            }, ct);
+            foreach (var task in page)
+                result[task.Id] = task;
+            if (page.Count < PageSize)
+                break;
+        }
+        return [.. result.Values];
+    }
+
     /// <summary>Noms des task runs donnés (étiquette de leurs logs), en un appel.</summary>
     public async Task<Dictionary<Guid, string>> GetTaskRunNamesAsync(string workspaceId, IEnumerable<Guid> taskRunIds, CancellationToken ct = default)
     {

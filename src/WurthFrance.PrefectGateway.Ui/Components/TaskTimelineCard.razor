@@ -1,0 +1,119 @@
+@*
+    Chronologie des tâches d'une exécution (calcul : Services/TaskTimeline.cs), au-dessus du log.
+    Une ligne par tâche : état, nom, barre placée dans le temps, durée. Un clic choisit la tâche (le log ne montre
+    plus qu'elle), un second clic l'enlève. Une ligne de groupe se déplie avec son chevron.
+*@
+@inject BrowserSettings Browser
+
+<section class="card min-w-0" aria-labelledby="tasks-title">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <h2 id="tasks-title" class="fs-6 fw-semibold mb-0">Tâches</h2>
+        <span class="small text-body-secondary me-auto">@Timeline.Summary</span>
+        @if (Timeline.Attempts.Count > 1)
+        {
+            <select class="form-select form-select-sm w-auto" aria-label="Tentative affichée" value="@Timeline.Attempt"
+                    @onchange="e => AttemptChanged.InvokeAsync(int.Parse((string)e.Value!))">
+                @foreach (var attempt in Timeline.Attempts.Reverse())
+                {
+                    <option value="@attempt">Tentative @attempt@(attempt == Timeline.Attempts[^1] ? " (dernière)" : "")</option>
+                }
+            </select>
+        }
+    </div>
+
+    <div class="task-list">
+        @foreach (var row in Timeline.Rows)
+        {
+            @RowTemplate((row, false))
+            @if (expanded.Contains(row.Key))
+            {
+                @foreach (var child in row.Children)
+                {
+                    @RowTemplate((child, true))
+                }
+            }
+        }
+    </div>
+
+    @if (Timeline is { Start: { } start, End: { } end })
+    {
+        <div class="task-row task-axis" aria-hidden="true">
+            <span></span>
+            <span class="d-flex justify-content-between"><span>@Time(start)</span><span>@Time(end)</span></span>
+            <span></span>
+        </div>
+    }
+    @if (Truncated)
+    {
+        <div class="card-footer small text-body-secondary">Seules les @TaskTimeline.MaxTasks premières tâches sont affichées.</div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public TaskTimeline Timeline { get; set; } = default!;
+
+    /// <summary>Clé de la ligne choisie, null si aucune.</summary>
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<string?> SelectedChanged { get; set; }
+    [Parameter] public EventCallback<int> AttemptChanged { get; set; }
+    [Parameter] public bool Truncated { get; set; }
+
+    private readonly HashSet<string> expanded = [];
+
+    private RenderFragment<(TaskTimeline.Row Row, bool Child)> RowTemplate => item => @<div @key="item.Row.Key" class="task-row @(item.Row.Key == Selected ? "selected" : "")">
+        @{ var row = item.Row; var tone = StateBadge.Tone(row.StateType) ?? "pending"; }
+        <span class="task-name @(item.Child ? "child" : "")">
+            @if (row.Children.Count > 0)
+            {
+                var isOpen = expanded.Contains(row.Key);
+                <button type="button" class="task-toggle" aria-expanded="@(isOpen ? "true" : "false")"
+                        aria-label="@($"{(isOpen ? "Replier" : "Déplier")} {row.Label}")" @onclick="() => Toggle(row.Key)">
+                    <Icon Name="@(isOpen ? "chevron-down" : "chevron-right")" Size="14" />
+                </button>
+            }
+            else if (!item.Child && Timeline.Rows.Any(r => r.Children.Count > 0))
+            {
+                <span class="task-toggle"></span>
+            }
+            <button type="button" class="task-select" aria-pressed="@(row.Key == Selected ? "true" : "false")" title="@Tooltip(row)"
+                    @onclick="() => SelectedChanged.InvokeAsync(row.Key == Selected ? null : row.Key)">
+                <span class="task-state" style="color: var(--pg-state-@(tone)-bar)"><StateIcon Type="@row.StateType" /></span>
+                <span class="visually-hidden">@StateText(row) :</span>
+                <span class="text-truncate">@row.Label</span>
+                @if (row.Children.Count > 0)
+                {
+                    <span class="flex-shrink-0 text-body-secondary">× @row.Children.Count<span class="d-none d-sm-inline">@Failures(row)</span></span>
+                }
+            </button>
+        </span>
+        <span class="task-track">
+            @if (row is { Left: { } left, Width: { } width })
+            {
+                <span class="task-bar" style="@BarStyle(left, width, tone)"></span>
+            }
+        </span>
+        <span class="task-duration">@(row.Seconds is null ? "" : Formatting.FormatTaskDuration(row.Seconds.Value))</span>
+    </div>;
+
+    private void Toggle(string key)
+    {
+        if (!expanded.Remove(key))
+            expanded.Add(key);
+    }
+
+    private string Failures(TaskTimeline.Row row) =>
+        Timeline.FailedIn(row) is > 0 and var failed ? $", {failed} en échec" : "";
+
+    /// <summary>La barre garde 6 px au moins et ne sort pas de la piste, même pour une tâche instantanée tout à la fin.</summary>
+    private static string BarStyle(double left, double width, string tone) => FormattableString.Invariant(
+        $"left: min({left:0.###}%, calc(100% - 6px)); width: {width:0.###}%; background-color: var(--pg-state-{tone}-bar)");
+
+    private static string StateText(TaskTimeline.Row row) =>
+        row.StateType is null ? "État inconnu" : StateBadge.Label(row.StateType, row.StateName);
+
+    private string Tooltip(TaskTimeline.Row row) => row.Start is { } start
+        ? $"{row.Label}\n{StateText(row)} · {Time(start)} · {Formatting.FormatTaskDuration(row.Seconds ?? 0)}"
+        : $"{row.Label}\n{StateText(row)}";
+
+    private string Time(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, Browser.TimeZone).ToString("HH:mm:ss");
+}

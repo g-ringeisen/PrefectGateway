@@ -46,6 +46,15 @@ public static class Formatting
         return $"{(int)duration.TotalHours} h {duration.Minutes:00} min";
     }
 
+    /// <summary>Durée d'une tâche, souvent très courte : « 27 ms », « 1,2 s », puis comme <see cref="FormatDuration"/>.</summary>
+    public static string FormatTaskDuration(double seconds) => seconds switch
+    {
+        < 0.001 => "< 1 ms",
+        < 0.9995 => $"{Math.Round(seconds * 1000)} ms",
+        < 9.95 => $"{seconds.ToString("0.0", French)} s",
+        _ => FormatDuration(seconds),
+    };
+
     private static string Count(double value, string unit)
     {
         var n = (int)Math.Round(value, MidpointRounding.AwayFromZero);

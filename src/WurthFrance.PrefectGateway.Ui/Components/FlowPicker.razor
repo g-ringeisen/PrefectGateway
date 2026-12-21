@@ -1,6 +1,6 @@
 @*
     Choix d'un flux par autocomplétion (combobox ARIA), pour le lancement rapide. La saisie propose les flux dont le
-    nom, le flux Prefect ou les tags correspondent (Services/FlowSearch.cs).
+    nom, le flux Prefect ou les tags correspondent (Services/FlowSearch.cs), avec une pastille verte (prêt) ou rouge (non prêt).
     Clavier : ↑ / ↓ parcourent les suggestions, Entrée choisit la suggestion active, Échap ferme.
 *@
 <div class="flow-picker">
@@ -18,10 +18,13 @@
                 var option = suggestions[i];
                 @* mousedown sans effet par défaut : le champ garde le focus. *@
                 <li id="@($"{listId}-{index}")" role="option" aria-selected="@(index == active ? "true" : "false")"
-                    class="dropdown-item text-wrap @(index == active ? "active" : "")"
+                    class="dropdown-item text-wrap d-flex align-items-center gap-2 @(index == active ? "active-row" : "")"
                     @onmousedown:preventDefault @onmousedown="() => SelectAsync(option)" @onmouseover="() => active = index">
-                    <span class="d-block text-break">@option.Deployment.Name</span>
-                    <small class="d-block text-break">@option.FlowName</small>
+                    <span class="min-w-0 flex-grow-1">
+                        <span class="d-block text-break">@option.Deployment.Name</span>
+                        <small class="d-block text-break text-body-secondary">@option.FlowName</small>
+                    </span>
+                    <DeploymentStatus Status="@option.Deployment.Status" DotOnly="true" />
                 </li>
             }
             @if (suggestions.Count == 0)
@@ -46,6 +49,10 @@
 
     protected override void OnParametersSet()
     {
+        // Menu ouvert pendant un rafraîchissement : mêmes lignes, statuts à jour.
+        if (open)
+            suggestions = suggestions.Select(s => Options.FirstOrDefault(o => o.Deployment.Id == s.Deployment.Id) ?? s).ToList();
+
         // Le champ suit la sélection du parent (vidée après un lancement), sans toucher à une saisie en cours.
         if (Selected?.Deployment.Id == shownId)
             return;

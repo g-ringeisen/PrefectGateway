@@ -422,8 +422,24 @@ else
     {
         if (!ready || flowNames.Count == 0)
             return;
-        await LoadAllAsync(quiet: true);
+        await Task.WhenAll(LoadAllAsync(quiet: true), RefreshLaunchableAsync());
         StateHasChanged();
+    }
+
+    /// <summary>Le statut des flux du lancement rapide (prêt / non prêt) change quand un worker démarre ou s'arrête.</summary>
+    private async Task RefreshLaunchableAsync()
+    {
+        var workspace = Workspace;
+        try
+        {
+            var current = (await Api.GetDeploymentsAsync(workspace, disposed.Token)).ToDictionary(d => d.Id);
+            if (workspace == Workspace)
+                launchable = launchable.Select(o => current.TryGetValue(o.Deployment.Id, out var d) ? o with { Deployment = d } : o).ToList();
+        }
+        catch (Exception)
+        {
+            // Erreur passagère ou page fermée : on garde les statuts connus.
+        }
     }
 
     public void Dispose()
