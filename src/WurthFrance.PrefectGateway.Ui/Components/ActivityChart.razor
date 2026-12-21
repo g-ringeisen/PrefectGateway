@@ -1,11 +1,11 @@
 @*
-    Activité récente d'un déploiement (voir Services/RunActivity.cs) : une barre par run, colorée selon l'état,
+    Exécutions récentes, d'un déploiement ou du tableau de bord (voir Services/RunActivity.cs) : une barre par run, colorée selon l'état,
     de hauteur proportionnelle à la durée. Infobulle : nom, état, date et durée du run.
     Chaque barre est un lien vers la page de l'exécution ; la zone cliquable couvre toute la hauteur du graphique.
 *@
 @inject BrowserSettings Browser
 
-<div class="activity-chart" role="group" aria-label="@Summary()">
+<div class="activity-chart @Class" role="group" aria-label="@Summary()">
     @foreach (var bar in bars)
     {
         if (bar.Run is { } run)
@@ -13,7 +13,7 @@
             var tone = StateBadge.Tone(run.StateType) ?? "pending";
             var tooltip = Tooltip(run);
             <a class="activity-slot" href="@Pages.RunDetail.Url(Workspace, run.Id)" title="@tooltip" aria-label="@tooltip">
-                <span class="activity-bar" style="height: @Height(bar.Height); background-color: var(--pg-state-@(tone)-bar)"></span>
+                <span class="activity-bar" style="--pg-bar-ratio: @Ratio(bar.Height); background-color: var(--pg-state-@(tone)-bar)"></span>
             </a>
         }
         else
@@ -30,13 +30,17 @@
     /// <summary>Workspace des liens vers les exécutions.</summary>
     [Parameter, EditorRequired] public string Workspace { get; set; } = "";
 
+    /// <summary>Nombre d'emplacements du graphique.</summary>
+    [Parameter] public int BarCount { get; set; } = RunActivity.BarCount;
+
+    [Parameter] public string? Class { get; set; }
+
     private IReadOnlyList<RunActivity.Bar> bars = [];
 
-    protected override void OnParametersSet() => bars = RunActivity.Build(Runs ?? []);
+    protected override void OnParametersSet() => bars = RunActivity.Build(Runs ?? [], BarCount);
 
-    /// <summary>Hauteur CSS : d'un point (6 px, run instantané) à toute la hauteur du graphique.</summary>
-    private static string Height(double ratio) =>
-        FormattableString.Invariant($"calc(6px + {Math.Clamp(ratio, 0, 1) * 100:0.#}% - {Math.Clamp(ratio, 0, 1) * 6:0.#}px)");
+    /// <summary>Hauteur relative, lue par app.css (.activity-bar) : 0 = un point, 1 = toute la hauteur du graphique.</summary>
+    private static string Ratio(double ratio) => FormattableString.Invariant($"{Math.Clamp(ratio, 0, 1):0.###}");
 
     private string Tooltip(FlowRun run)
     {

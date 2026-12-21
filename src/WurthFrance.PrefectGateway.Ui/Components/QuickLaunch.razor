@@ -1,0 +1,89 @@
+@*
+    Lancement rapide : un flux (autocomplétion) et un bouton. Un flux sans paramètre part aussitôt ; sinon la fenêtre
+    de lancement habituelle demande ses paramètres. Seuls les flux que l'utilisateur peut lancer sont proposés.
+*@
+@inject PrefectApi Api
+@inject BrowserSettings Browser
+@inject ToastService Toasts
+
+<section class="card card-body" aria-labelledby="quick-launch-title">
+    <h2 id="quick-launch-title" class="fs-6 fw-semibold mb-3">Lancement rapide</h2>
+    <div class="d-flex gap-2">
+        <FlowPicker Options="Options" Selected="selected" SelectedChanged="Select" />
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 flex-shrink-0"
+                disabled="@(selected is null || pending)" @onclick="LaunchAsync">
+            @if (pending)
+            {
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            }
+            else
+            {
+                <Icon Name="play" />
+            }
+            Lancer
+        </button>
+    </div>
+    @if (error is not null)
+    {
+        <div class="alert alert-danger mt-3 mb-0" role="alert">@error</div>
+    }
+</section>
+
+@if (dialog is { } launch)
+{
+    <LaunchDialog Workspace="@Workspace" Deployment="launch.Deployment" FlowName="@launch.FlowName"
+                  OnClose="() => dialog = null" OnLaunched="LaunchedAsync" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<FlowOption> Options { get; set; } = [];
+    [Parameter] public EventCallback OnLaunched { get; set; }
+
+    private FlowOption? selected;
+    private FlowOption? dialog;
+    private bool pending;
+    private string? error;
+
+    private void Select(FlowOption? option)
+    {
+        selected = option;
+        error = null;
+    }
+
+    private async Task LaunchAsync()
+    {
+        if (selected is not { } option || pending)
+            return;
+        error = null;
+        var deployment = option.Deployment;
+        var fields = ParameterSchema.CreateFields(deployment.ParameterOpenapiSchema, deployment.Parameters, Browser.TimeZone);
+        if (fields.Count > 0)
+        {
+            dialog = option;
+            return;
+        }
+
+        pending = true;
+        try
+        {
+            var run = await Api.CreateFlowRunAsync(Workspace, deployment.Id, [], scheduledTime: null);
+            Toasts.ShowSuccess("Exécution lancée", $"{deployment.Name} : {run.Name}");
+            await LaunchedAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.DescribeLaunch(ex);
+        }
+        finally
+        {
+            pending = false;
+        }
+    }
+
+    private Task LaunchedAsync()
+    {
+        selected = null;
+        return OnLaunched.InvokeAsync();
+    }
+}

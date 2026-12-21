@@ -1,5 +1,5 @@
 // Seul JavaScript de l'interface (hors reconnect.js) : préférences stockées dans le navigateur (thème, menu réduit), fuseau
-// horaire, visibilité de l'onglet, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
+// horaire, visibilité de l'onglet, largeur de l'histogramme du tableau de bord, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
 // Appelé depuis C# par Services/BrowserSettings.cs.
 (() => {
   const THEME_KEY = "pg-theme";
@@ -56,6 +56,23 @@
         dotnet.invokeMethodAsync("OnVisibilityChanged", document.visibilityState === "visible").catch(() => {});
       document.addEventListener("visibilitychange", send);
       send();
+    },
+    // Largeur d'un élément, signalée à .NET à chaque changement (Components/RunHistogram.razor). L'observation cesse
+    // d'elle-même quand l'élément quitte la page.
+    watchWidth: (element, dotnet) => {
+      let timer = 0;
+      const observer = new ResizeObserver(() => {
+        clearTimeout(timer);
+        if (!element.isConnected) {
+          observer.disconnect();
+          return;
+        }
+        // Une seule notification par redimensionnement continu de la fenêtre.
+        timer = setTimeout(() => {
+          if (element.clientWidth > 0) dotnet.invokeMethodAsync("OnWidthChanged", element.clientWidth).catch(() => {});
+        }, 80);
+      });
+      observer.observe(element);
     },
     download: (fileName, text) => {
       const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));

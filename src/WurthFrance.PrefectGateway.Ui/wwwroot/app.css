@@ -222,8 +222,18 @@ html, body { height: 100%; }
 a.activity-slot:hover { background: var(--bs-secondary-bg); }
 a.activity-slot:hover .activity-bar { filter: brightness(.85); }
 a.activity-slot:focus-visible { outline: 2px solid var(--bs-focus-ring-color, #86b7fe); outline-offset: 1px; }
-.activity-bar { width: 9px; border-radius: 3px; }
-.activity-bar.empty { height: 6px; background: color-mix(in srgb, var(--bs-secondary-color) 30%, transparent); }
+/* Barre à bouts ronds : la hauteur part de la largeur (un run instantané est un disque), rayon = moitié de la largeur.
+   Largeur paire, pour un rayon en pixels entiers. */
+.activity-bar {
+  --pg-bar-size: 8px;
+  width: var(--pg-bar-size); border-radius: calc(var(--pg-bar-size) / 2);
+  height: calc(var(--pg-bar-size) + (100% - var(--pg-bar-size)) * var(--pg-bar-ratio, 0));
+}
+.activity-bar.empty { background: color-mix(in srgb, var(--bs-secondary-color) 30%, transparent); }
+
+/* Histogramme du tableau de bord (Components/RunHistogram.razor) : mêmes barres, plus hautes, réparties sur toute la
+   largeur. Pendant un rétrécissement, ce qui dépasse est masqué en attendant le recalcul. */
+.activity-chart-lg { height: 120px; justify-content: space-between; overflow: hidden; }
 
 /* Filtre par tags (Components/TagFilter.razor) : champ avec puces et suggestions. */
 .tag-filter { position: relative; width: auto; min-width: 16rem; max-width: 32rem; cursor: text; background-color: var(--pg-surface); }
@@ -296,6 +306,56 @@ a.artifact-icon:hover, button.artifact-icon:hover { color: var(--bs-body-color);
 /* Jauge circulaire (progression) : piste neutre, valeur dans la couleur du texte. */
 .progress-ring-track { stroke: var(--bs-border-color); }
 .progress-ring-value { stroke: var(--bs-body-color); stroke-linecap: butt; }
+
+/* ---------- Tableau de bord ---------- */
+
+/* Deux tiers / un tiers ; une seule colonne sous 1200 px (le menu latéral prend déjà 220 px). */
+.dashboard-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+@media (min-width: 1200px) {
+  .dashboard-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+
+/* Pastilles d'état : compteur et filtre. La teinte de l'état porte sur l'icône, et sur le fond une fois choisie. */
+/* Sept de front, ou quatre puis trois quand la colonne est étroite (deux rangées pleines). */
+.status-tiles { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .5rem; }
+.status-tile { grid-column: span 3; }
+.status-tile:nth-child(n+5) { grid-column: span 4; }
+@media (min-width: 768px) and (max-width: 1199px), (min-width: 1400px) {
+  .status-tiles { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .status-tile, .status-tile:nth-child(n+5) { grid-column: auto; }
+}
+.status-tile {
+  display: flex; flex-direction: column; padding: .5rem .625rem; text-align: left;
+  color: var(--bs-body-color); background: transparent;
+  border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius);
+}
+.status-tile-label { font-size: .875em; }
+@media (max-width: 575px) {
+  .status-tile { padding: .5rem .375rem; }
+  .status-tile-label { font-size: .75em; }
+}
+.status-tile .icon { color: var(--pg-tone); }
+.status-tile:hover { background: var(--bs-tertiary-bg); }
+.status-tile:focus-visible { outline: 2px solid #86b7fe; outline-offset: 1px; }
+.status-tile[aria-pressed=true] {
+  border-color: var(--pg-tone); box-shadow: inset 0 0 0 1px var(--pg-tone);
+  background: color-mix(in srgb, var(--pg-tone) 14%, var(--pg-surface));
+}
+
+/* Liste d'exécutions (Components/RunList.razor) : colonnes alignées, ou deux lignes par exécution en colonne étroite. */
+.run-list { --bs-list-group-bg: var(--pg-surface); }
+.run-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem 1rem; }
+.run-row > :nth-child(even) { justify-self: end; }
+@media (min-width: 768px) {
+  .run-list:not(.compact) .run-row { grid-template-columns: minmax(0, 1fr) 9.5rem 10rem 8.5rem; }
+  .run-list:not(.compact) .run-row > * { justify-self: stretch; }
+}
+
+/* Choix du flux (Components/FlowPicker.razor). */
+.flow-picker { position: relative; flex: 1; min-width: 0; }
+.flow-picker .dropdown-menu { width: 100%; max-height: 22rem; overflow-y: auto; }
+.flow-picker .dropdown-item { cursor: pointer; }
+.flow-picker .dropdown-item:not(.active) small { color: var(--bs-secondary-color); }
 
 /* ---------- Page d'un run ---------- */
 

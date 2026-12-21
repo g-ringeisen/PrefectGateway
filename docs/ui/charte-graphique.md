@@ -59,7 +59,7 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
 | Exécutions | Tableau paginé côté Prefect ; recherche (nom), filtres état et flux (choix multiples), tags, période (24 h, 7 j par défaut, 30 j, toutes), « Mes exécutions » (tag `gw-user:`), tri, critères dans l'URL. Par ligne : nom (lien), flux, tags, état, date, durée, lancé par, artefacts | — |
 | Détail d'une exécution | Log (filtre par niveau, suivi en direct, téléchargement) ; à droite : actions, informations, paramètres, artefacts | Relancer, Réessayer (droit `Run`), Changer l'état (droit `ChangeState`), Annuler l'exécution (droit `Cancel`) |
-| Tableau de bord | À définir | — |
+| Tableau de bord | Filtres tags et période (24 h par défaut, 7 j, 30 j) ; deux tiers à gauche, un tiers à droite (une colonne sous 1200 px). À gauche : histogramme (une barre par exécution, hauteur selon la durée, nombre de barres selon la largeur disponible), pastilles d'état qui comptent et filtrent (en échec, en retard, en attente, en cours, terminées, annulées, planifiées ; choix multiple ; « Planifiées » porte aussi sur la même durée à venir, la prochaine d'abord), liste paginée des exécutions correspondantes. À droite : lancement rapide (flux à autocomplétion) et « Mes exécutions manuelles » (tag `gw-user:`, toutes dates, sans les filtres de la page) avec leurs artefacts. Critères dans l'URL | Lancer (droit `Run`) ; un flux sans paramètre part sans dialogue |
 | Clés API | Clés de l'utilisateur, création (affichée une seule fois), révocation | Créer une clé |
 
 ## Couleurs
@@ -110,7 +110,8 @@ Le libellé exact affiché est le **nom** de l'état (ex. « Late », « Awaitin
 Les teintes de texte ci-dessus sont trop sombres pour être distinguées : chaque état a aussi une teinte
 vive (`--pg-state-{état}-bar`), de contraste ≥ 3:1 sur la surface, en clair comme en sombre. Elle sert :
 
-- aux barres d'activité de la liste des flux (barre pleine) ;
+- aux barres d'activité de la liste des flux et du tableau de bord (barre pleine, 8 px de large, bouts
+  ronds de 4 px de rayon ; un run instantané est un disque de 8 px) ;
 - aux badges d'état (runs, statut des déploiements, classe `tone-badge`) : icône ou pastille dans la teinte
   vive, fond et bordure teintés (14 % et 45 % de la teinte mêlée à la surface), texte neutre
   (`--bs-body-color`) pour garder un contraste ≥ 4,5:1.

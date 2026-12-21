@@ -131,6 +131,15 @@ public sealed class PrefectApi(
     public Task<FlowRunPage> GetFlowRunPageAsync(string workspaceId, RunQuery query, CancellationToken ct = default) =>
         PostAsync<FlowRunPage>(workspaceId, "flow_runs/paginate", query.ToPaginateBody(DateTimeOffset.UtcNow), ct);
 
+    /// <summary>Nombre de runs par pastille d'état (clé de <see cref="RunStatus"/>) : un appel par pastille, en parallèle.</summary>
+    public async Task<Dictionary<string, int>> CountFlowRunsByStatusAsync(string workspaceId, RunQuery query, CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var calls = RunStatus.All.Select(async status => (status.Key, Count: await PostAsync<int>(
+            workspaceId, "flow_runs/count", (query with { Statuses = [status.Key] }).ToFilterBody(now), ct)));
+        return (await Task.WhenAll(calls)).ToDictionary(c => c.Key, c => c.Count);
+    }
+
     public Task<FlowRun> GetFlowRunAsync(string workspaceId, Guid flowRunId, CancellationToken ct = default) =>
         SendAsync<FlowRun>(workspaceId, HttpMethod.Get, $"flow_runs/{flowRunId}", null, ct);
 

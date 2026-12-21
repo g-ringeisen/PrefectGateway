@@ -1,0 +1,53 @@
+@*
+    Exécutions du tableau de bord, une ligne chacune : nom et flux (liens), état, date et durée, artefacts.
+    Compact : colonne étroite, date et artefacts passent sur une seconde ligne.
+*@
+@inject BrowserSettings Browser
+
+<ul class="list-group run-list @(Compact ? "compact" : "")" aria-label="@Label">
+    @foreach (var run in Runs)
+    {
+        var date = run.StartTime ?? run.ExpectedStartTime;
+        <li class="list-group-item run-row" @key="run.Id">
+            <div class="min-w-0">
+                <a class="d-block text-truncate fw-semibold link-body-emphasis link-underline-opacity-0 link-underline-opacity-75-hover"
+                   href="@Pages.RunDetail.Url(Workspace, run.Id)" title="@run.Name">@run.Name</a>
+                @if (run.DeploymentId is { } deploymentId)
+                {
+                    <a class="d-block text-truncate small link-secondary link-underline-opacity-0 link-underline-opacity-75-hover"
+                       href="@Pages.FlowDetail.Url(Workspace, deploymentId)">@FlowNames.GetValueOrDefault(deploymentId, "…")</a>
+                }
+            </div>
+            <div class="text-nowrap"><StateBadge Type="@run.StateType" Name="@run.StateName" /></div>
+            <div class="small text-body-secondary" title="@Formatting.FormatFullDate(date, Browser.TimeZone)">
+                @(run.StartTime is null ? "prévu " : "")<RelativeTime Value="date" />
+                @if (run.StartTime is not null)
+                {
+                    <span class="@(Compact ? "ms-1" : "d-block")">@(Compact ? "· " : "")@Formatting.FormatDuration(RunActivity.Duration(run))</span>
+                }
+            </div>
+            <div>
+                <ArtifactIcons Artifacts="@(Artifacts.GetValueOrDefault(run.Id) ?? [])" Max="@(Compact ? 5 : 3)" MoreUrl="@Pages.RunDetail.Url(Workspace, run.Id)" />
+            </div>
+        </li>
+    }
+    @if (Runs.Count == 0)
+    {
+        <li class="list-group-item text-center text-body-secondary py-4">@Empty</li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<FlowRun> Runs { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyDictionary<Guid, List<Artifact>> Artifacts { get; set; } = new Dictionary<Guid, List<Artifact>>();
+
+    /// <summary>Nom affiché de chaque déploiement.</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<Guid, string> FlowNames { get; set; } = new Dictionary<Guid, string>();
+
+    [Parameter] public bool Compact { get; set; }
+
+    /// <summary>Texte de la liste vide.</summary>
+    [Parameter] public string Empty { get; set; } = "Aucune exécution.";
+}

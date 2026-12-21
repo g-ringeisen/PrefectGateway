@@ -1,0 +1,47 @@
+@*
+    Histogramme du tableau de bord : le graphique d'activité (Components/ActivityChart.razor) sur toute la largeur
+    disponible. Le nombre de barres suit la largeur, mesurée par le navigateur (wwwroot/app.js, pg.watchWidth) ;
+    BarCountChanged prévient la page, qui charge autant d'exécutions qu'il y a de barres.
+*@
+@implements IDisposable
+@inject IJSRuntime Js
+
+<div @ref="box">
+    <ActivityChart Workspace="@Workspace" Runs="Runs" BarCount="BarCount" Class="activity-chart-lg" />
+</div>
+
+@code {
+    /// <summary>Largeur d'un emplacement et de son espacement (app.css, .activity-slot et .activity-chart).</summary>
+    private const int SlotWidth = 12, Gap = 2;
+
+    [Parameter, EditorRequired] public string Workspace { get; set; } = "";
+
+    /// <summary>Exécutions de la plus récente à la plus ancienne.</summary>
+    [Parameter] public IReadOnlyList<FlowRun>? Runs { get; set; }
+
+    [Parameter, EditorRequired] public int BarCount { get; set; }
+    [Parameter] public EventCallback<int> BarCountChanged { get; set; }
+
+    private ElementReference box;
+    private DotNetObjectReference<RunHistogram>? reference;
+
+    /// <summary>Nombre de barres qui tiennent dans une largeur donnée (200 au plus : une page Prefect).</summary>
+    public static int BarsFor(int width) => Math.Clamp((width + Gap) / (SlotWidth + Gap), 1, 200);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        reference = DotNetObjectReference.Create(this);
+        await Js.InvokeVoidAsync("pg.watchWidth", box, reference);
+    }
+
+    [JSInvokable]
+    public Task OnWidthChanged(int width)
+    {
+        var count = BarsFor(width);
+        return count == BarCount ? Task.CompletedTask : InvokeAsync(() => BarCountChanged.InvokeAsync(count));
+    }
+
+    public void Dispose() => reference?.Dispose();
+}

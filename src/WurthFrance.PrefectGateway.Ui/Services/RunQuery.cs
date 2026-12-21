@@ -19,8 +19,17 @@ public sealed record RunQuery(
     int Page,
     int PageSize)
 {
+    /// <summary>Pastilles d'état du tableau de bord (clés de <see cref="RunStatus"/>) ; remplacent <see cref="States"/>.</summary>
+    public IReadOnlyList<string> Statuses { get; init; } = [];
+
     public const string DefaultPeriod = "7d";
     public const string DefaultSort = "newest";
+
+    /// <summary>
+    /// Tri par début réel, à défaut date prévue (« Mes exécutions » du tableau de bord) : une exécution planifiée pour
+    /// plus tard puis annulée ne reste pas devant celles lancées depuis. Hors du menu de tri.
+    /// </summary>
+    public const string StartedSort = "started";
 
     /// <summary>Périodes proposées (clé dans l'URL → libellé, durée ; null = toutes les dates, runs à venir compris).</summary>
     public static readonly IReadOnlyList<(string Key, string Label, TimeSpan? Span)> Periods =
@@ -55,6 +64,19 @@ public sealed record RunQuery(
     /// </summary>
     public JsonObject ToPaginateBody(DateTimeOffset now)
     {
+        var body = ToFilterBody(now);
+        body["page"] = Math.Max(1, Page);
+        body["limit"] = PageSize;
+        body["sort"] = Sort == StartedSort ? "START_TIME_DESC" : Sorts.FirstOrDefault(s => s.Key == Sort).PrefectSort ?? Sorts[0].PrefectSort;
+        return body;
+    }
+
+    /// <summary>
+    /// Les critères seuls, sans tri ni pagination : corps de flow_runs/count. Avec la pastille « Planifiées », la période
+    /// s'étend d'autant vers l'avenir (24 dernières heures → et 24 prochaines), sinon les exécutions à venir n'y seraient pas.
+    /// </summary>
+    public JsonObject ToFilterBody(DateTimeOffset now)
+    {
         var flowRuns = new JsonObject();
 
         var search = Search.Trim();
@@ -64,6 +86,8 @@ public sealed record RunQuery(
         var states = States.Where(StateTypes.Contains).Distinct().ToArray();
         if (states.Length > 0)
             flowRuns["state"] = new JsonObject { ["type"] = new JsonObject { ["any_"] = ToArray(states) } };
+        if (RunStatus.ToStateFilter(Statuses) is { } statusFilter)
+            flowRuns["state"] = statusFilter;
 
         var tags = Tags.Distinct().ToList();
         if (MineUserId is not null)
@@ -76,16 +100,11 @@ public sealed record RunQuery(
             flowRuns["expected_start_time"] = new JsonObject
             {
                 ["after_"] = (now - span).ToUniversalTime().ToString("O"),
-                ["before_"] = now.ToUniversalTime().ToString("O"),
+                ["before_"] = (Statuses.Contains(RunStatus.ScheduledKey) ? now + span : now).ToUniversalTime().ToString("O"),
             };
         }
 
-        var body = new JsonObject
-        {
-            ["page"] = Math.Max(1, Page),
-            ["limit"] = PageSize,
-            ["sort"] = Sorts.FirstOrDefault(s => s.Key == Sort).PrefectSort ?? Sorts[0].PrefectSort,
-        };
+        var body = new JsonObject();
         if (flowRuns.Count > 0)
             body["flow_runs"] = flowRuns;
         if (DeploymentIds.Count > 0)

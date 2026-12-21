@@ -57,5 +57,9 @@ public class RunQueryTests
     public void Unknown_sort_falls_back_to_newest() =>
         Assert.Equal("EXPECTED_START_TIME_DESC", Query(sort: "bogus").ToPaginateBody(Now)["sort"]!.GetValue<string>());
 
+    [Fact]
+    public void Started_sort_uses_the_actual_start() =>
+        Assert.Equal("START_TIME_DESC", Query(sort: RunQuery.StartedSort).ToPaginateBody(Now)["sort"]!.GetValue<string>());
+
     private static string[] Strings(JsonNode? array) => array!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
 }

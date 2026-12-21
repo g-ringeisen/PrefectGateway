@@ -1,8 +1,441 @@
 @page "/ui/{Workspace}/dashboard"
-@* Tableau de bord du workspace : contenu à définir. *@
+@*
+    Tableau de bord du workspace.
+    - En haut : filtres par tags et par période, pour la colonne de gauche.
+    - À gauche (deux tiers) : histogramme des dernières exécutions, pastilles d'état (compteurs et filtres),
+      puis les exécutions correspondantes, paginées par Prefect. Sans pastille choisie, la liste s'arrête à maintenant ;
+      « Planifiées » y ajoute celles à venir, sur la même durée (elles noieraient sinon les exécutions récentes).
+    - À droite (un tiers) : lancement rapide, puis toutes les exécutions lancées par l'utilisateur via la gateway,
+      avec leurs artefacts. Les filtres ne s'y appliquent pas : on y retrouve toujours ce qu'on vient de lancer.
+    Le tout est rafraîchi toutes les 10 s. Les critères sont dans l'URL.
+*@
+@implements IDisposable
+@inject PrefectApi Api
+@inject LiveUpdates Live
+@inject BrowserSettings Browser
+@inject NavigationManager Navigation
 
-<ComingSoon Title="Tableau de bord" Description="Le tableau de bord de vos flux et de leurs exécutions arrive ensuite." />
+<PageTitle>Tableau de bord · PrefectGateway</PageTitle>
+
+<PageHeader Title="Tableau de bord" />
+
+@if (error is not null)
+{
+    <ErrorMessage Message="@error" />
+}
+else if (!ready)
+{
+    <Loading />
+}
+else if (flowNames.Count == 0)
+{
+    <EmptyState Title="Aucun flux accessible">
+        Vos droits ne couvrent aucun flux de ce workspace. Demandez l'accès à un administrateur Prefect.
+    </EmptyState>
+}
+else
+{
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <TagFilter Tags="allTags" Selected="tags" SelectedChanged="SetTagsAsync" />
+        <Dropdown Label="Période" ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+            <Trigger>
+                <Icon Name="clock" />
+                @Periods.First(p => p.Key == period).Label
+            </Trigger>
+            <ChildContent>
+                @foreach (var (key, label, _) in Periods)
+                {
+                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
+                            aria-current="@(key == period)" @onclick="() => SetPeriodAsync(key)">
+                        @label
+                        @if (key == period)
+                        {
+                            <Icon Name="check" />
+                        }
+                    </button>
+                }
+            </ChildContent>
+        </Dropdown>
+        @if (tags.Count > 0 || statuses.Count > 0 || period != DefaultPeriod)
+        {
+            <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                    @onclick="ResetFiltersAsync">
+                <Icon Name="x" /> Effacer les filtres
+            </button>
+        }
+    </div>
+
+    <div class="dashboard-layout">
+        <div class="d-flex flex-column gap-3 min-w-0">
+            <section class="card card-body" aria-labelledby="runs-title">
+                <div class="d-flex align-items-baseline justify-content-between gap-3 mb-3">
+                    <h2 id="runs-title" class="fs-6 fw-semibold mb-0">Exécutions</h2>
+                    @if (chart is not null)
+                    {
+                        <span class="small text-body-secondary">@chart.Count sur les @Periods.First(p => p.Key == period).Label</span>
+                    }
+                </div>
+                <RunHistogram Workspace="@Workspace" Runs="chart?.Results" BarCount="barCount" BarCountChanged="SetBarCountAsync" />
+                <p class="small text-body-secondary mt-2 mb-3">@ChartCaption()</p>
+                <div class="status-tiles" role="group" aria-label="Filtrer la liste par état">
+                    @foreach (var status in RunStatus.All)
+                    {
+                        <button type="button" class="status-tile" title="@StatusHint(status)" style="--pg-tone: var(--pg-state-@(status.Tone)-bar)"
+                                aria-pressed="@(statuses.Contains(status.Key) ? "true" : "false")" @onclick="() => ToggleStatusAsync(status.Key)">
+                            <span class="d-flex align-items-center justify-content-between">
+                                <span class="fs-4 fw-semibold lh-sm">@(counts?.GetValueOrDefault(status.Key).ToString() ?? "–")</span>
+                                <Icon Name="@status.Icon" />
+                            </span>
+                            <span class="status-tile-label text-nowrap">@status.Label</span>
+                        </button>
+                    }
+                </div>
+            </section>
+
+            @if (runsError is not null)
+            {
+                <ErrorMessage Message="@runsError" />
+            }
+            else if (runs is null)
+            {
+                <Loading />
+            }
+            else
+            {
+                <RunList Workspace="@Workspace" Label="Exécutions de la période" Runs="runs.Page.Results" Artifacts="runs.Artifacts" FlowNames="flowNames"
+                         Empty="@(tags.Count > 0 || statuses.Count > 0 ? "Aucune exécution ne correspond à ces critères." : "Aucune exécution sur cette période.")" />
+                @if (runs.Page.Count > PageSize)
+                {
+                    <Pager Page="page" PageCount="Math.Max(1, runs.Page.Pages)" PageSize="PageSize" PageSizes="[PageSize]" PageChanged="SetPageAsync" />
+                }
+            }
+        </div>
+
+        <div class="d-flex flex-column gap-3 min-w-0">
+            @if (launchable.Count > 0)
+            {
+                <QuickLaunch @key="Workspace" Workspace="@Workspace" Options="launchable" OnLaunched="OnLaunchedAsync" />
+            }
+            <section aria-labelledby="mine-title">
+                <h2 id="mine-title" class="fs-6 fw-semibold mb-2" title="Lancées par vous via PrefectGateway (interface ou client Python), toutes dates confondues">
+                    Mes exécutions manuelles
+                </h2>
+                @if (mineError is not null)
+                {
+                    <ErrorMessage Message="@mineError" />
+                }
+                else if (mine is null)
+                {
+                    <Loading />
+                }
+                else
+                {
+                    <RunList Workspace="@Workspace" Label="Mes exécutions manuelles" Runs="mine.Page.Results" Artifacts="mine.Artifacts" FlowNames="flowNames" Compact="true"
+                             Empty="Vous n'avez encore lancé aucune exécution." />
+                    @if (mine.Page.Count > PageSize)
+                    {
+                        <div class="mt-3">
+                            <Pager Page="minePage" PageCount="Math.Max(1, mine.Page.Pages)" PageSize="PageSize" PageSizes="[PageSize]" PageChanged="SetMinePageAsync" />
+                        </div>
+                    }
+                }
+            </section>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public string Workspace { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "tag")] public string[]? QueryTags { get; set; }
+    [SupplyParameterFromQuery(Name = "period")] public string? QueryPeriod { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string[]? QueryStatuses { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int? QueryPage { get; set; }
+
+    /// <summary>Une page d'exécutions et leurs artefacts.</summary>
+    private sealed record RunsWithArtifacts(FlowRunPage Page, Dictionary<Guid, List<Artifact>> Artifacts);
+
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
+    private const string DefaultPeriod = "24h";
+    private const int PageSize = 10;
+
+    /// <summary>Périodes bornées seulement : « Toutes les dates » inclurait les exécutions à venir.</summary>
+    private static readonly List<(string Key, string Label, TimeSpan? Span)> Periods = RunQuery.Periods.Where(p => p.Span is not null).ToList();
+
+    private string? loadedWorkspace;
+    /// <summary>URL écrites par la page (voir Pages/Runs.razor) : toute autre URL relit les critères.</summary>
+    private readonly HashSet<string> writtenUris = [];
+    private readonly CancellationTokenSource disposed = new();
+    private IDisposable? refresher;
+
+    private bool ready;
+    private string? error;
+    private string userId = "";
+    private List<string> allTags = [];
+    private Dictionary<Guid, string> flowNames = [];
+    private List<FlowOption> launchable = [];
+
+    // Critères (reflétés dans l'URL).
+    private List<string> tags = [];
+    private string period = DefaultPeriod;
+    private List<string> statuses = [];
+    private int page = 1;
+    private int minePage = 1;
+
+    // Données affichées. Versions : une réponse plus ancienne que le dernier chargement est ignorée.
+    private int barCount = 50;
+    private FlowRunPage? chart;
+    private Dictionary<string, int>? counts;
+    private RunsWithArtifacts? runs, mine;
+    private string? runsError, mineError;
+    private int summaryVersion, runsVersion, mineVersion;
+
+    /// <summary>Exécutions de la période et des tags choisis, tous états.</summary>
+    private RunQuery PeriodQuery => new("", [], [], tags, period, null, RunQuery.DefaultSort, 1, PageSize);
+
+    protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshAsync));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var workspaceChanged = Workspace != loadedWorkspace;
+        if (!workspaceChanged && writtenUris.Contains(Navigation.Uri))
+            return; // URL écrite par la page : déjà chargée
+
+        ReadCriteriaFromQuery();
+        writtenUris.Clear();
+        if (!workspaceChanged)
+        {
+            await Task.WhenAll(LoadSummaryAsync(), LoadRunsAsync());
+            return;
+        }
+
+        // Changement de workspace : même composant, nouvelles données.
+        loadedWorkspace = Workspace;
+        ready = false;
+        error = null;
+        chart = null;
+        counts = null;
+        runs = mine = null;
+        runsError = mineError = null;
+        minePage = 1;
+
+        try
+        {
+            userId = (await Api.GetUserAsync()).Id;
+            var deployments = await Api.GetDeploymentsAsync(Workspace);
+            var prefectFlows = (await Api.GetFlowsAsync(Workspace, deployments.Select(d => d.FlowId))).ToDictionary(f => f.Id, f => f.Name);
+            var runnable = await Api.GetRunnableDeploymentsAsync(Workspace);
+            flowNames = deployments.ToDictionary(d => d.Id, d => d.Name);
+            launchable = deployments.Where(d => runnable.Contains(d.Id))
+                .Select(d => new FlowOption(d, prefectFlows.GetValueOrDefault(d.FlowId, ""))).ToList();
+            allTags = deployments.SelectMany(d => d.Tags ?? []).Distinct().Order(StringComparer.CurrentCulture).ToList();
+            ready = true;
+        }
+        catch (Exception ex)
+        {
+            error = ErrorMessages.Describe(ex);
+            return;
+        }
+        if (flowNames.Count > 0)
+            await LoadAllAsync();
+    }
+
+    private string? StatusHint(RunStatus status) => status.Key == RunStatus.ScheduledKey
+        ? $"Exécutions à venir, {Periods.First(p => p.Key == period).Label.Replace("dernière", "prochaine").Replace("dernier", "prochain")}, et nouveaux essais prévus"
+        : null;
+
+    /// <summary>Légende de l'histogramme : ce que montrent les barres et leur hauteur.</summary>
+    private string ChartCaption()
+    {
+        if (chart is null)
+            return "Chargement…";
+        var shown = chart.Results.Take(barCount).ToList();
+        if (shown.Count == 0)
+            return "Aucune exécution sur cette période.";
+        var scope = shown.Count == chart.Count
+            ? "Toutes les exécutions de la période"
+            : $"{shown.Count} dernières exécutions, depuis le {Formatting.FormatFullDate(shown[^1].ExpectedStartTime, Browser.TimeZone)}";
+        return $"{scope} · hauteur selon la durée (max. {Formatting.FormatDuration(shown.Max(RunActivity.Duration))})";
+    }
+
+    // ---------- Critères ----------
+
+    private void ReadCriteriaFromQuery()
+    {
+        tags = (QueryTags ?? []).Distinct(StringComparer.Ordinal).ToList();
+        period = Periods.Any(p => p.Key == QueryPeriod) ? QueryPeriod! : DefaultPeriod;
+        statuses = (QueryStatuses ?? []).Where(key => RunStatus.All.Any(s => s.Key == key)).Distinct().ToList();
+        page = Math.Max(1, QueryPage ?? 1);
+    }
+
+    private Task SetTagsAsync(IReadOnlyList<string> value)
+    {
+        tags = value.ToList();
+        return CriteriaChangedAsync(summary: true);
+    }
+
+    private Task SetPeriodAsync(string value)
+    {
+        period = value;
+        return CriteriaChangedAsync(summary: true);
+    }
+
+    private Task ResetFiltersAsync()
+    {
+        tags = [];
+        statuses = [];
+        period = DefaultPeriod;
+        return CriteriaChangedAsync(summary: true);
+    }
+
+    private Task ToggleStatusAsync(string key)
+    {
+        statuses = statuses.Contains(key) ? statuses.Where(s => s != key).ToList() : [.. statuses, key];
+        return CriteriaChangedAsync(summary: false);
+    }
+
+    private Task SetPageAsync(int value) => CriteriaChangedAsync(summary: false, value);
+
+    private Task SetMinePageAsync(int value)
+    {
+        minePage = value;
+        return LoadMineAsync();
+    }
+
+    /// <param name="summary">Recharger aussi l'histogramme et les compteurs (tags ou période modifiés).</param>
+    private async Task CriteriaChangedAsync(bool summary, int newPage = 1)
+    {
+        page = newPage;
+        var uri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["tag"] = tags.Count > 0 ? tags.ToArray() : null,
+            ["period"] = period != DefaultPeriod ? period : null,
+            ["status"] = statuses.Count > 0 ? statuses.ToArray() : null,
+            ["page"] = page > 1 ? page : null,
+        });
+        writtenUris.Add(uri);
+        Navigation.NavigateTo(uri, replace: true);
+        await Task.WhenAll(summary ? LoadSummaryAsync() : Task.CompletedTask, LoadRunsAsync());
+    }
+
+    /// <summary>La largeur de l'histogramme a changé : d'autres exécutions ne sont demandées que s'il en manque.</summary>
+    private async Task SetBarCountAsync(int value)
+    {
+        barCount = value;
+        if (chart is not null && chart.Results.Count < Math.Min(barCount, chart.Count))
+            await LoadSummaryAsync();
+    }
+
+    // ---------- Données ----------
+
+    private Task LoadAllAsync(bool quiet = false) =>
+        Task.WhenAll(LoadSummaryAsync(), LoadRunsAsync(quiet), LoadMineAsync(quiet));
+
+    /// <summary>
+    /// Histogramme et compteurs. En cas d'erreur, on garde l'affichage : la liste, chargée en même temps, la signale,
+    /// et le prochain rafraîchissement réessaiera.
+    /// </summary>
+    private async Task LoadSummaryAsync()
+    {
+        var version = ++summaryVersion;
+        var requestedBars = barCount;
+        try
+        {
+            var chartTask = Api.GetFlowRunPageAsync(Workspace, PeriodQuery with { PageSize = requestedBars }, disposed.Token);
+            var countsTask = Api.CountFlowRunsByStatusAsync(Workspace, PeriodQuery, disposed.Token);
+            await Task.WhenAll(chartTask, countsTask);
+            if (version != summaryVersion)
+                return;
+            chart = await chartTask;
+            counts = await countsTask;
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        // Histogramme élargi pendant le chargement.
+        if (barCount > requestedBars)
+            await SetBarCountAsync(barCount);
+    }
+
+    private async Task LoadRunsAsync(bool quiet = false)
+    {
+        var version = ++runsVersion;
+        try
+        {
+            var loaded = await LoadPageAsync(PeriodQuery with
+            {
+                Statuses = statuses,
+                Page = page,
+                // Planifiées seules : la prochaine d'abord.
+                Sort = statuses is [RunStatus.ScheduledKey] ? "oldest" : RunQuery.DefaultSort,
+            });
+            if (version != runsVersion)
+                return;
+            runs = loaded;
+            page = Math.Max(1, loaded.Page.Page);
+            runsError = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // page fermée
+        }
+        catch (Exception ex)
+        {
+            if (!quiet && version == runsVersion)
+                runsError = ErrorMessages.Describe(ex);
+        }
+    }
+
+    private async Task LoadMineAsync(bool quiet = false)
+    {
+        var version = ++mineVersion;
+        try
+        {
+            var loaded = await LoadPageAsync(new RunQuery("", [], [], [], "all", userId, RunQuery.StartedSort, minePage, PageSize));
+            if (version != mineVersion)
+                return;
+            mine = loaded;
+            minePage = Math.Max(1, loaded.Page.Page);
+            mineError = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // page fermée
+        }
+        catch (Exception ex)
+        {
+            if (!quiet && version == mineVersion)
+                mineError = ErrorMessages.Describe(ex);
+        }
+    }
+
+    private async Task<RunsWithArtifacts> LoadPageAsync(RunQuery query)
+    {
+        var loaded = await Api.GetFlowRunPageAsync(Workspace, query, disposed.Token);
+        // Page au-delà de la dernière (la période glisse, filtre plus restrictif) : on revient à la dernière.
+        if (loaded.Results.Count == 0 && query.Page > 1)
+            loaded = await Api.GetFlowRunPageAsync(Workspace, query with { Page = Math.Max(1, loaded.Pages) }, disposed.Token);
+        return new RunsWithArtifacts(loaded, await Api.GetArtifactsByRunAsync(Workspace, loaded.Results.Select(r => r.Id), disposed.Token));
+    }
+
+    private Task OnLaunchedAsync()
+    {
+        minePage = 1;
+        return LoadAllAsync(quiet: true);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (!ready || flowNames.Count == 0)
+            return;
+        await LoadAllAsync(quiet: true);
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        refresher?.Dispose();
+        disposed.Cancel();
+    }
 }

@@ -1,0 +1,108 @@
+@*
+    Choix d'un flux par autocomplétion (combobox ARIA), pour le lancement rapide. La saisie propose les flux dont le
+    nom, le flux Prefect ou les tags correspondent (Services/FlowSearch.cs).
+    Clavier : ↑ / ↓ parcourent les suggestions, Entrée choisit la suggestion active, Échap ferme.
+*@
+<div class="flow-picker">
+    <input type="text" class="form-control" autocomplete="off" spellcheck="false" placeholder="Choisir un flux"
+           role="combobox" aria-label="Flux à lancer" aria-autocomplete="list"
+           aria-expanded="@(open && suggestions.Count > 0 ? "true" : "false")" aria-controls="@listId"
+           aria-activedescendant="@(open && active >= 0 && active < suggestions.Count ? $"{listId}-{active}" : null)"
+           value="@text" @oninput="OnInputAsync" @onkeydown="OnKeyDownAsync" @onfocus="Open" @onclick="Open" @onblur="() => open = false" />
+    @if (open)
+    {
+        <ul id="@listId" class="dropdown-menu show" data-bs-popper="static" role="listbox" aria-label="Flux">
+            @for (var i = 0; i < suggestions.Count; i++)
+            {
+                var index = i;
+                var option = suggestions[i];
+                @* mousedown sans effet par défaut : le champ garde le focus. *@
+                <li id="@($"{listId}-{index}")" role="option" aria-selected="@(index == active ? "true" : "false")"
+                    class="dropdown-item text-wrap @(index == active ? "active" : "")"
+                    @onmousedown:preventDefault @onmousedown="() => SelectAsync(option)" @onmouseover="() => active = index">
+                    <span class="d-block text-break">@option.Deployment.Name</span>
+                    <small class="d-block text-break">@option.FlowName</small>
+                </li>
+            }
+            @if (suggestions.Count == 0)
+            {
+                <li class="dropdown-item-text small text-body-secondary">Aucun flux ne correspond.</li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<FlowOption> Options { get; set; } = [];
+    [Parameter] public FlowOption? Selected { get; set; }
+    [Parameter] public EventCallback<FlowOption?> SelectedChanged { get; set; }
+
+    private readonly string listId = $"flows-{Guid.NewGuid():N}";
+    private string text = "";
+    private bool open;
+    private int active = -1;
+    private Guid? shownId;
+    private List<FlowOption> suggestions = [];
+
+    protected override void OnParametersSet()
+    {
+        // Le champ suit la sélection du parent (vidée après un lancement), sans toucher à une saisie en cours.
+        if (Selected?.Deployment.Id == shownId)
+            return;
+        shownId = Selected?.Deployment.Id;
+        text = Selected?.Deployment.Name ?? "";
+    }
+
+    private void Open()
+    {
+        if (open)
+            return;
+        open = true;
+        // Un flux déjà choisi ne limite pas la liste : on peut en prendre un autre.
+        suggestions = FlowSearch.Find(Options, Selected is null ? text : "");
+        active = Selected is null ? -1 : suggestions.FindIndex(o => o.Deployment.Id == shownId);
+    }
+
+    private async Task OnInputAsync(ChangeEventArgs e)
+    {
+        text = (string?)e.Value ?? "";
+        open = true;
+        suggestions = FlowSearch.Find(Options, text);
+        active = text.Length > 0 && suggestions.Count > 0 ? 0 : -1;
+        if (shownId is not null)
+        {
+            shownId = null;
+            await SelectedChanged.InvokeAsync(null);
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown" or "ArrowUp" when !open:
+                Open();
+                break;
+            case "ArrowDown" when suggestions.Count > 0:
+                active = (active + 1) % suggestions.Count;
+                break;
+            case "ArrowUp" when suggestions.Count > 0:
+                active = active <= 0 ? suggestions.Count - 1 : active - 1;
+                break;
+            case "Enter" when open && active >= 0 && active < suggestions.Count:
+                await SelectAsync(suggestions[active]);
+                break;
+            case "Escape":
+                open = false;
+                break;
+        }
+    }
+
+    private Task SelectAsync(FlowOption option)
+    {
+        open = false;
+        shownId = option.Deployment.Id;
+        text = option.Deployment.Name;
+        return SelectedChanged.InvokeAsync(option);
+    }
+}
