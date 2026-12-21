@@ -25,6 +25,10 @@ public class RunStatusTests
     }
 
     [Fact]
+    public void Default_list_shows_failed_and_late() =>
+        Assert.Equal(["En échec", "En retard"], RunStatus.All.Where(s => RunStatus.DefaultKeys.Contains(s.Key)).Select(s => s.Label));
+
+    [Fact]
     public void No_or_unknown_status_means_no_filter()
     {
         Assert.Null(RunStatus.ToStateFilter([]));
@@ -37,7 +41,7 @@ public class RunStatusTests
     public void Only_scheduled_extends_the_period_to_the_future(string status, string expectedEnd)
     {
         var now = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero);
-        var query = new RunQuery("", [], [], [], "24h", null, RunQuery.DefaultSort, 1, 10) { Statuses = [status] };
+        var query = new RunQuery("", [], [], [], RunPeriod.LastDay, null, RunQuery.DefaultSort, 1, 10) { Statuses = [status] };
 
         var range = query.ToFilterBody(now)["flow_runs"]!["expected_start_time"]!;
 
@@ -48,7 +52,7 @@ public class RunStatusTests
     [Fact]
     public void Count_body_has_the_criteria_but_no_paging()
     {
-        var query = new RunQuery("", [], [], ["sftp"], "24h", null, RunQuery.DefaultSort, 2, 10) { Statuses = ["failed"] };
+        var query = new RunQuery("", [], [], ["sftp"], RunPeriod.LastDay, null, RunQuery.DefaultSort, 2, 10) { Statuses = ["failed"] };
 
         var body = query.ToFilterBody(DateTimeOffset.UnixEpoch);
 

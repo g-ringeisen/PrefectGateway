@@ -35,47 +35,26 @@
     else
     {
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <div class="input-group input-group-sm search">
+            <div class="input-group search">
                 <span class="input-group-text text-body-secondary"><Icon Name="search" /></span>
                 <input type="search" class="form-control" placeholder="Rechercher une exécution" aria-label="Rechercher une exécution par son nom"
                        value="@search" @oninput="e => OnSearchAsync((string?)e.Value)" />
             </div>
 
-            <MultiSelect TItem="string" Label="État" Items="stateTypes" Selected="states" SelectedChanged="SetStatesAsync">
+            <MultiSelect TItem="string" Label="État" AllLabel="Tous les états" Items="RunQuery.StateTypes" Text="type => StateBadge.Label(type, null)"
+                         Selected="states" SelectedChanged="SetStatesAsync">
                 <ItemTemplate><StateBadge Type="@context" /></ItemTemplate>
             </MultiSelect>
 
-            <MultiSelect TItem="Guid" Label="Flux" Icon="workflow" Items="deploymentIds" Selected="selectedDeployments"
-                         SelectedChanged="SetDeploymentsAsync">
-                <ItemTemplate>
-                    <span class="d-block">@deploymentNames.GetValueOrDefault(context)</span>
-                    <span class="d-block small text-body-secondary">@FlowNameOf(context)</span>
-                </ItemTemplate>
-            </MultiSelect>
+            <MultiSelect TItem="Guid" Label="Flux" AllLabel="Tous les flux" Icon="workflow" Searchable="true" Items="deploymentIds"
+                         Text="@(id => deploymentNames.GetValueOrDefault(id, "Flux inconnu"))" Detail="FlowNameOf"
+                         Selected="selectedDeployments" SelectedChanged="SetDeploymentsAsync" />
 
             <TagFilter Tags="allTags" Selected="selectedTags" SelectedChanged="SetTagsAsync" />
 
-            <Dropdown Label="Période" ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
-                <Trigger>
-                    <Icon Name="clock" />
-                    @RunQuery.Periods.First(p => p.Key == period).Label
-                </Trigger>
-                <ChildContent>
-                    @foreach (var (key, label, _) in RunQuery.Periods)
-                    {
-                        <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
-                                aria-current="@(key == period)" @onclick="() => SetPeriodAsync(key)">
-                            @label
-                            @if (key == period)
-                            {
-                                <Icon Name="check" />
-                            }
-                        </button>
-                    }
-                </ChildContent>
-            </Dropdown>
+            <PeriodFilter Value="period" ValueChanged="SetPeriodAsync" AllowAll="true" />
 
-            <div class="form-check form-switch mb-0 small">
+            <div class="form-check form-switch mb-0">
                 <input class="form-check-input" type="checkbox" role="switch" id="runs-mine" checked="@mine" @onchange="ToggleMineAsync" />
                 <label class="form-check-label" for="runs-mine" title="Exécutions lancées par vous via PrefectGateway (interface ou client Python)">Mes exécutions</label>
             </div>
@@ -83,13 +62,13 @@
             <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
                 @if (Query.HasFilters)
                 {
-                    <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                    <button type="button" class="btn btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
                             @onclick="ResetFiltersAsync">
                         <Icon Name="x" /> Effacer les filtres
                     </button>
                 }
                 <Dropdown Label="Trier" AlignEnd="true"
-                          ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+                          ButtonClass="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
                     <Trigger>
                         <Icon Name="arrow-up-down" />
                         @RunQuery.Sorts.First(s => s.Key == sort).Label
@@ -245,7 +224,6 @@
     private Dictionary<Guid, string> deploymentNames = [];
     private Dictionary<Guid, string> flowNameOfDeployment = [];
     private List<string> allTags = [];
-    private readonly List<string> stateTypes = [.. RunQuery.StateTypes];
     private string? userId;
     private string? error;
     private readonly CancellationTokenSource disposed = new();
@@ -256,14 +234,14 @@
     private List<string> states = [];
     private List<Guid> selectedDeployments = [];
     private List<string> selectedTags = [];
-    private string period = RunQuery.DefaultPeriod;
+    private RunPeriod period = RunQuery.DefaultPeriod;
     private bool mine;
     private string sort = RunQuery.DefaultSort;
     private int page = 1;
     private int pageSize = DefaultPageSize;
 
     private RunQuery Query => new(search, states, selectedDeployments, selectedTags, period,
-        mine ? userId : null, sort, page, pageSize);
+        mine ? userId : null, sort, page, pageSize) { Zone = Browser.TimeZone };
 
     // Page affichée.
     private FlowRunPage? runs;
@@ -340,7 +318,7 @@
         states = (QueryStates ?? []).Where(RunQuery.StateTypes.Contains).Distinct().ToList();
         selectedDeployments = (QueryDeployments ?? []).Distinct().ToList();
         selectedTags = (QueryTags ?? []).Distinct(StringComparer.Ordinal).ToList();
-        period = RunQuery.Periods.Any(p => p.Key == QueryPeriod) ? QueryPeriod! : RunQuery.DefaultPeriod;
+        period = RunPeriod.Parse(QueryPeriod) ?? RunQuery.DefaultPeriod;
         mine = QueryMine == true;
         sort = RunQuery.Sorts.Any(s => s.Key == QuerySort) ? QuerySort! : RunQuery.DefaultSort;
         pageSize = QuerySize is { } size && PageSizes.Contains(size) ? size : DefaultPageSize;
@@ -371,7 +349,7 @@
         return FilterChangedAsync();
     }
 
-    private Task SetPeriodAsync(string value)
+    private Task SetPeriodAsync(RunPeriod value)
     {
         period = value;
         return FilterChangedAsync();
@@ -428,7 +406,7 @@
             ["state"] = states.Count > 0 ? states.ToArray() : null,
             ["flow"] = selectedDeployments.Count > 0 ? selectedDeployments.ToArray() : null,
             ["tag"] = selectedTags.Count > 0 ? selectedTags.ToArray() : null,
-            ["period"] = period != RunQuery.DefaultPeriod ? period : null,
+            ["period"] = period != RunQuery.DefaultPeriod ? period.Key : null,
             ["mine"] = mine ? true : null,
             ["sort"] = sort != RunQuery.DefaultSort ? sort : null,
             ["page"] = page > 1 ? page : null,

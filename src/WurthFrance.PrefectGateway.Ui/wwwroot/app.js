@@ -1,5 +1,5 @@
 // Seul JavaScript de l'interface (hors reconnect.js) : préférences stockées dans le navigateur (thème, menu réduit), fuseau
-// horaire, visibilité de l'onglet, largeur de l'histogramme du tableau de bord, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
+// horaire, visibilité de l'onglet, largeur de l'histogramme du tableau de bord, défilement des listes de choix au clavier, deux aides du log d'un run (défilement en bas, téléchargement) et l'envoi des fichiers de paramètres. Chargé dans <head> pour appliquer le thème avant l'affichage (pas de flash de thème clair).
 // Appelé depuis C# par Services/BrowserSettings.cs.
 (() => {
   const THEME_KEY = "pg-theme";
@@ -32,6 +32,11 @@
   applyTheme();
   darkQuery.addEventListener("change", applyTheme);
 
+  // Liste de choix qui a le focus (Components/MultiSelect.razor) : flèches et Espace ne font pas défiler la page.
+  document.addEventListener("keydown", (e) => {
+    if (["ArrowDown", "ArrowUp", " "].includes(e.key) && e.target.matches?.("[role=listbox]")) e.preventDefault();
+  });
+
   // Envois de fichiers en cours, par clé (Components/FileUpload.razor), pour pouvoir les interrompre.
   const uploads = new Map();
 
@@ -49,6 +54,8 @@
     scrollToEnd: (element) => {
       if (element) element.scrollTop = element.scrollHeight;
     },
+    // Garde visible la ligne active d'une liste parcourue au clavier.
+    reveal: (id) => document.getElementById(id)?.scrollIntoView({ block: "nearest" }),
     // Visibilité de l'onglet, signalée à .NET (Services/LiveUpdates.cs) : rafraîchissements suspendus quand il est
     // caché, relancés aussitôt quand on y revient.
     watchVisibility: (dotnet) => {

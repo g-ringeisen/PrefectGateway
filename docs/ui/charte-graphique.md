@@ -7,7 +7,7 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 | Couleur principale | Neutre (gris anthracite). Le rouge Würth est réservé au logo. |
 | Navigation | Menu latéral |
 | Mode sombre | Inclus dès la phase 4 (suit le système, bascule manuelle possible) |
-| Écran d'accueil | Liste des déploiements (proposition par défaut, à confirmer) |
+| Écran d'accueil | Tableau de bord |
 | Police | Wuerth Sans si les fichiers sont disponibles, sinon police système |
 
 ## Principes
@@ -41,7 +41,8 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
 ```
 
 - **Barre supérieure :** logo (version négative en mode sombre) + nom de l'application, sélecteur de
-  workspace (masqué s'il n'y en a qu'un), recherche globale, menu utilisateur (identité, groupes,
+  workspace (masqué s'il n'y en a qu'un ; en changer garde le menu courant, un détail ramène à sa liste, une page
+  hors workspace au tableau de bord), recherche globale, menu utilisateur (identité, groupes,
   thème clair / sombre / système, déconnexion).
 - **Menu latéral :** réductible aux icônes ; sous 960 px il devient un tiroir ouvert par un bouton.
 - **Fil d'Ariane** sur les pages de détail : `Flux / Chargement des ventes`.
@@ -49,17 +50,26 @@ Décisions validées le 18/12/2026, avant le début de la phase 4 (interface web
   du déploiement ; le nom du flux Prefect qui l'exécute est affiché en petit dessous. Un run Prefect est
   une « exécution » (menu, titres, colonnes et messages ; les URL gardent `runs`).
 - **Filtres des listes :** barre sous le titre, filtres à gauche ; « Effacer les filtres » et tri à droite.
+  Toute la barre est à la taille du texte courant (champs et boutons Bootstrap de taille normale, sans `-sm`).
+  Chaque type de filtre a son composant, le même sur toutes les pages :
+  - *texte libre* (nom) : champ `search` avec loupe ;
+  - *choix dans une liste* : `MultiSelect`, choix multiple. Largeur fixe : les éléments choisis s'affichent dans le
+    champ, puis « +N » pour ceux qui n'y tiennent pas. Une croix dans le champ, ou la première ligne du menu
+    (« Tous les… »), vide la sélection. Liste non finie (flux, tags) : `Searchable` ajoute une saisie qui filtre et place
+    les éléments déjà choisis en tête. Liste finie et courte (états) : sans saisie ;
+  - *période* : `PeriodFilter`, sur le modèle de Prefect : dernière heure, 24 h, 7 j, 30 j, aujourd'hui, durée relative
+    libre (passée ou à venir), autour d'un moment, plage de dates ; flèches vers la période voisine de même durée.
 
 ### Pages
 
 | Page | Contenu | Actions |
 |---|---|---|
-| Flux | Tableau pleine largeur, paginé (5 / 10 / 25 / 50 lignes) ; recherche (nom ou tag), filtre par tags (champ à autocomplétion, tags choisis affichés en puces ; flux portant tous ces tags), bouton « Effacer les filtres », tri (A → Z, Z → A, créés, modifiés récemment), critères conservés dans l'URL. Par ligne : nom du déploiement (lien vers le détail), flux Prefect en petit, tags, statut (prêt / non prêt), activité (10 dernières exécutions en barres colorées selon l'état, hauteur selon la durée, comme Prefect ; chaque barre mène à son exécution), dernière exécution (état + date), planification, un picto par artefact de la dernière exécution qui en a produit | Lancer (droit `Run`) |
+| Flux | Tableau pleine largeur, paginé (5 / 10 / 25 / 50 lignes) ; recherche (nom ou tag), filtre par tags (flux portant tous les tags choisis), bouton « Effacer les filtres », tri (A → Z, Z → A, créés, modifiés récemment), critères conservés dans l'URL. Par ligne : nom du déploiement (lien vers le détail), flux Prefect en petit, tags, statut (prêt / non prêt), activité (10 dernières exécutions en barres colorées selon l'état, hauteur selon la durée, comme Prefect ; chaque barre mène à son exécution), dernière exécution (état + date), planification, un picto par artefact de la dernière exécution qui en a produit | Lancer (droit `Run`) |
 | Détail d'un flux | Description (markdown), prochaines exécutions, exécutions passées (avec un picto par artefact produit, lien vers toutes les exécutions du flux) ; à droite : planification, informations, artefacts de la dernière exécution qui en a produit (barres de progression, liens, markdown et tableaux ouverts dans une fenêtre) | Lancer, pause / reprise de la planification (droit `Run`) |
 | Lancement (dialogue) | Formulaire généré à partir du schéma des paramètres, nom et tags optionnels | Lancer / Annuler |
-| Exécutions | Tableau paginé côté Prefect ; recherche (nom), filtres état et flux (choix multiples), tags, période (24 h, 7 j par défaut, 30 j, toutes), « Mes exécutions » (tag `gw-user:`), tri, critères dans l'URL. Par ligne : nom (lien), flux, tags, état, date, durée, lancé par, artefacts | — |
+| Exécutions | Tableau paginé côté Prefect ; recherche (nom), filtres état et flux (choix multiples), tags, période (7 derniers jours par défaut, « Toutes les dates » possible), « Mes exécutions » (tag `gw-user:`), tri, critères dans l'URL. Par ligne : nom (lien), flux, tags, état, date, durée, lancé par, artefacts | — |
 | Détail d'une exécution | Log (filtre par niveau, suivi en direct, téléchargement) ; à droite : actions, informations, paramètres, artefacts | Relancer, Réessayer (droit `Run`), Changer l'état (droit `ChangeState`), Annuler l'exécution (droit `Cancel`) |
-| Tableau de bord | Filtres tags et période (24 h par défaut, 7 j, 30 j) ; deux tiers à gauche, un tiers à droite (une colonne sous 1200 px). À gauche : histogramme (une barre par exécution, hauteur selon la durée, nombre de barres selon la largeur disponible), pastilles d'état qui comptent et filtrent (en échec, en retard, en attente, en cours, terminées, annulées, planifiées ; choix multiple ; « Planifiées » porte aussi sur la même durée à venir, la prochaine d'abord), liste paginée des exécutions correspondantes. À droite : lancement rapide (flux à autocomplétion) et « Mes exécutions manuelles » (tag `gw-user:`, toutes dates, sans les filtres de la page) avec leurs artefacts. Critères dans l'URL | Lancer (droit `Run`) ; un flux sans paramètre part sans dialogue |
+| Tableau de bord | Filtres tags et période (24 dernières heures par défaut) ; deux tiers à gauche, un tiers à droite (une colonne sous 1200 px). À gauche : histogramme (une barre par exécution, hauteur selon la durée, nombre de barres selon la largeur disponible), pastilles d'état qui comptent et filtrent (en échec, en retard, en attente, en cours, terminées, annulées, planifiées ; choix multiple ; « Planifiées », la prochaine d'abord, est seule à montrer l'avenir : une durée passée y est prolongée d'autant), liste paginée des exécutions correspondantes (sans pastille choisie : en échec et en retard). À droite : lancement rapide (flux à autocomplétion) et « Mes exécutions manuelles » (tag `gw-user:`, toutes dates, sans les filtres de la page) avec leurs artefacts. Critères dans l'URL | Lancer (droit `Run`) ; un flux sans paramètre part sans dialogue |
 | Clés API | Clés de l'utilisateur, création (affichée une seule fois), révocation | Créer une clé |
 
 ## Couleurs

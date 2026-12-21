@@ -1,0 +1,293 @@
+@inject BrowserSettings Browser
+@inject IJSRuntime Js
+@*
+    Filtre par période, commun à toutes les listes d'exécutions, sur le modèle de celui de Prefect : raccourcis,
+    aujourd'hui, durée relative saisie librement, autour d'un moment, plage de dates (calendrier et heures).
+    Les flèches passent à la période voisine de même durée. Dates dans le fuseau du navigateur (Services/RunPeriod.cs).
+*@
+<div class="period-filter" @onkeydown="OnKeyDownAsync">
+    <div class="btn-group" role="group" aria-label="Période">
+        <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center px-1" aria-label="Période précédente" title="Période précédente"
+                disabled="@(Value.Kind == RunPeriodKind.All)" @onclick="() => ShiftAsync(-1)"><Icon Name="chevron-left" /></button>
+        <button type="button" @ref="trigger" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" aria-haspopup="dialog" aria-expanded="@(step is null ? "false" : "true")"
+                @onclick="Toggle">
+            <Icon Name="calendar" Class="text-body-secondary" />
+            <span class="visually-hidden">Période :</span>
+            <span class="text-truncate">@Value.Label(Browser.TimeZone)</span>
+            <Icon Name="chevron-down" Size="14" />
+        </button>
+        <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center px-1" aria-label="Période suivante" title="Période suivante"
+                disabled="@(Value.Kind == RunPeriodKind.All)" @onclick="() => ShiftAsync(1)"><Icon Name="chevron-right" /></button>
+    </div>
+    @if (step is not null)
+    {
+        <div class="dropdown-backdrop" @onclick="Close"></div>
+        <div class="dropdown-menu show period-menu @(step == Step.Menu ? "" : "p-2")" data-bs-popper="static" role="dialog" aria-label="Choisir une période">
+            @switch (step)
+            {
+                case Step.Menu:
+                    @foreach (var option in Options)
+                    {
+                        @OptionButton(option)
+                    }
+                    <div class="dropdown-divider"></div>
+                    @OptionButton(RunPeriod.Today)
+                    @StepButton("Durée relative", Step.Relative, Value.Kind is RunPeriodKind.Next || (Value.Kind is RunPeriodKind.Past && !Options.Contains(Value)))
+                    @StepButton("Autour d'un moment", Step.Around, Value.Kind == RunPeriodKind.Around)
+                    @StepButton("Plage de dates", Step.Range, Value.Kind == RunPeriodKind.Range)
+                    break;
+
+                case Step.Relative:
+                    <input @ref="relativeInput" type="text" class="form-control mb-2" autocomplete="off" spellcheck="false" placeholder="Durée : 15 min, 3 h, 2 j, 1 sem."
+                           value="@relativeText" @oninput="OnRelativeInput" role="combobox" aria-label="Durée" aria-autocomplete="list" aria-expanded="true"
+                           aria-controls="@listId" aria-activedescendant="@(suggestions.Count > 0 ? $"{listId}-{active}" : null)" />
+                    <ul id="@listId" class="list-unstyled mb-0" role="listbox" aria-label="Durées">
+                        @for (var i = 0; i < suggestions.Count; i++)
+                        {
+                            var index = i;
+                            var suggestion = suggestions[i];
+                            <li id="@($"{listId}-{index}")" role="option" aria-selected="@(index == active ? "true" : "false")"
+                                class="dropdown-item rounded d-flex justify-content-between gap-3 @(index == active ? "active-row" : "")"
+                                @onmousedown:preventDefault @onclick="() => ApplyAsync(suggestion)">
+                                @suggestion.Label(Browser.TimeZone)
+                                <span class="small text-body-secondary">@(suggestion.Kind == RunPeriodKind.Next ? "+" : "−")@suggestion.ShortLength</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (suggestions.Count == 0)
+                    {
+                        <div class="small text-body-secondary px-2 pb-1">Saisissez un nombre et une unité : min, h, j ou sem.</div>
+                    }
+                    break;
+
+                case Step.Around:
+                    <form @onsubmit="ApplyAroundAsync">
+                        <label class="form-label small mb-1" for="@($"{listId}-moment")">Moment</label>
+                        <input id="@($"{listId}-moment")" type="datetime-local" class="form-control mb-2" @bind="moment" @bind:event="oninput" />
+                        <div class="input-group mb-2">
+                            <span class="input-group-text">±</span>
+                            <input type="number" class="form-control" min="1" max="@RunPeriod.MaxCount" aria-label="Marge" @bind="margin" @bind:event="oninput" />
+                            <select class="form-select" aria-label="Unité de la marge" @bind="marginUnit">
+                                @foreach (var unit in PeriodUnit.All)
+                                {
+                                    <option value="@unit.Key">@unit.Plural</option>
+                                }
+                            </select>
+                        </div>
+                        @FormButtons(AroundPeriod is not null)
+                    </form>
+                    break;
+
+                case Step.Range:
+                    <form @onsubmit="ApplyRangeAsync">
+                        <RangeCalendar From="from" To="to" Today="DateOnly.FromDateTime(LocalNow)" OnPick="OnPick" />
+                        <div class="period-bound">
+                            <span class="small text-body-secondary">Du</span>
+                            <input type="date" class="form-control" aria-label="Date de début" @bind="from" />
+                            <input type="time" class="form-control" aria-label="Heure de début" @bind="fromTime" />
+                            <button type="button" class="btn btn-link link-secondary p-0" title="Début : maintenant" @onclick="() => (from, fromTime) = Now()">Maint.</button>
+                        </div>
+                        <div class="period-bound mb-2">
+                            <span class="small text-body-secondary">Au</span>
+                            <input type="date" class="form-control" aria-label="Date de fin" @bind="to" />
+                            <input type="time" class="form-control" aria-label="Heure de fin" @bind="toTime" />
+                            <button type="button" class="btn btn-link link-secondary p-0" title="Fin : maintenant" @onclick="() => (to, toTime) = Now()">Maint.</button>
+                        </div>
+                        @if (from is not null && RangePeriod is null)
+                        {
+                            <p class="small text-danger mb-2">La fin doit être après le début.</p>
+                        }
+                        else
+                        {
+                            <p class="small text-body-secondary mb-2">Sans heure, les journées sont entières.</p>
+                        }
+                        @FormButtons(RangePeriod is not null)
+                    </form>
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private enum Step { Menu, Relative, Around, Range }
+
+    [Parameter, EditorRequired] public RunPeriod Value { get; set; } = RunPeriod.LastDay;
+    [Parameter] public EventCallback<RunPeriod> ValueChanged { get; set; }
+
+    /// <summary>Proposer aussi « Toutes les dates ».</summary>
+    [Parameter] public bool AllowAll { get; set; }
+
+    private readonly string listId = $"period-{Guid.NewGuid():N}";
+    private ElementReference trigger, relativeInput;
+    private Step? step;
+    private bool focusOnRender, revealOnRender;
+
+    // Durée relative.
+    private string relativeText = "";
+    private List<RunPeriod> suggestions = [];
+    private int active;
+
+    // Autour d'un moment.
+    private DateTime? moment;
+    private int? margin;
+    private char marginUnit;
+
+    // Plage. Sans heure : le jour entier.
+    private DateOnly? from, to;
+    private TimeOnly? fromTime, toTime;
+
+    private IReadOnlyList<RunPeriod> Options => AllowAll ? [.. RunPeriod.Shortcuts, RunPeriod.All] : RunPeriod.Shortcuts;
+
+    private DateTime LocalNow => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Browser.TimeZone).DateTime;
+
+    private RenderFragment OptionButton(RunPeriod option) =>
+        @<button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3" aria-current="@(option == Value ? "true" : null)" @onclick="() => ApplyAsync(option)">
+            @option.Label(Browser.TimeZone)
+            @if (option == Value)
+            {
+                <Icon Name="check" />
+            }
+        </button>;
+
+    private RenderFragment StepButton(string label, Step target, bool current) =>
+        @<button type="button" class="dropdown-item d-flex align-items-center gap-2" aria-current="@(current ? "true" : null)" @onclick="() => OpenStep(target)">
+            <span class="me-auto">@label…</span>
+            @if (current)
+            {
+                <Icon Name="check" />
+            }
+        </button>;
+
+    private RenderFragment FormButtons(bool valid) =>
+        @<div class="d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-link link-secondary text-decoration-none" @onclick="() => step = Step.Menu">Retour</button>
+            <button type="submit" class="btn btn-primary" disabled="@(!valid)">Appliquer</button>
+        </div>;
+
+    private void Toggle() => step = step is null ? Step.Menu : null;
+
+    private void Close() => step = null;
+
+    private void OpenStep(Step target)
+    {
+        step = target;
+        switch (target)
+        {
+            case Step.Relative:
+                relativeText = "";
+                active = 0;
+                suggestions = RunPeriod.Suggest("");
+                focusOnRender = true;
+                break;
+            case Step.Around:
+                var around = Value.Kind == RunPeriodKind.Around;
+                moment = around ? ToLocal(Value.Start) : new DateTime(LocalNow.Year, LocalNow.Month, LocalNow.Day, LocalNow.Hour, LocalNow.Minute, 0);
+                margin = around ? Value.Count : 15;
+                marginUnit = around ? Value.Unit : 'm';
+                break;
+            case Step.Range:
+                (from, to, fromTime, toTime) = (null, null, null, null);
+                if (Value.Kind != RunPeriodKind.Range)
+                    break;
+                if (RunPeriod.WholeDays(Value.Start, Value.End, Browser.TimeZone) is var (first, last))
+                {
+                    (from, to) = (first, last);
+                    break;
+                }
+                var (start, end) = (ToLocal(Value.Start), ToLocal(Value.End));
+                (from, fromTime) = (DateOnly.FromDateTime(start), ToMinute(start));
+                (to, toTime) = (DateOnly.FromDateTime(end), ToMinute(end));
+                break;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusOnRender)
+        {
+            focusOnRender = false;
+            await relativeInput.FocusAsync(preventScroll: true);
+        }
+        if (revealOnRender)
+        {
+            revealOnRender = false;
+            await Js.InvokeVoidAsync("pg.reveal", $"{listId}-{active}");
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && step is not null)
+        {
+            step = null;
+            await trigger.FocusAsync();
+            return;
+        }
+        if (step != Step.Relative || suggestions.Count == 0)
+            return;
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                active = (active + 1) % suggestions.Count;
+                revealOnRender = true;
+                break;
+            case "ArrowUp":
+                active = active <= 0 ? suggestions.Count - 1 : active - 1;
+                revealOnRender = true;
+                break;
+            case "Enter":
+                await ApplyAsync(suggestions[active]);
+                break;
+        }
+    }
+
+    private void OnRelativeInput(ChangeEventArgs e)
+    {
+        relativeText = (string?)e.Value ?? "";
+        suggestions = RunPeriod.Suggest(relativeText);
+        active = 0;
+    }
+
+    private void OnPick((DateOnly From, DateOnly? To) range) => (from, to) = range;
+
+    private RunPeriod? AroundPeriod =>
+        moment is { } at && RunPeriod.IsSupported(at) && margin is >= 1 and <= RunPeriod.MaxCount
+            ? RunPeriod.Around(RunPeriod.FromLocal(at, Browser.TimeZone), margin.Value, marginUnit)
+            : null;
+
+    /// <summary>Plage saisie, null si elle est incomplète ou à l'envers. Sans date de fin : le jour du début.</summary>
+    private RunPeriod? RangePeriod
+    {
+        get
+        {
+            if (from is not { } first)
+                return null;
+            var last = to ?? first;
+            var start = first.ToDateTime(fromTime ?? TimeOnly.MinValue);
+            if (!RunPeriod.IsSupported(start) || !RunPeriod.IsSupported(last.ToDateTime(TimeOnly.MinValue)))
+                return null;
+            var end = toTime is { } time ? last.ToDateTime(time) : last.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            return start < end ? RunPeriod.Range(RunPeriod.FromLocal(start, Browser.TimeZone), RunPeriod.FromLocal(end, Browser.TimeZone)) : null;
+        }
+    }
+
+    private Task ApplyAroundAsync() => AroundPeriod is { } period ? ApplyAsync(period) : Task.CompletedTask;
+
+    private Task ApplyRangeAsync() => RangePeriod is { } period ? ApplyAsync(period) : Task.CompletedTask;
+
+    private Task ApplyAsync(RunPeriod period)
+    {
+        step = null;
+        return ValueChanged.InvokeAsync(period);
+    }
+
+    private Task ShiftAsync(int direction) =>
+        Value.Shift(direction, DateTimeOffset.UtcNow, Browser.TimeZone) is { } period ? ApplyAsync(period) : Task.CompletedTask;
+
+    private DateTime ToLocal(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, Browser.TimeZone).DateTime;
+
+    private static TimeOnly ToMinute(DateTime value) => new(value.Hour, value.Minute);
+
+    private (DateOnly?, TimeOnly?) Now() => (DateOnly.FromDateTime(LocalNow), ToMinute(LocalNow));
+}

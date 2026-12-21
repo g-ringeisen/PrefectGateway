@@ -3,8 +3,8 @@
     Tableau de bord du workspace.
     - En haut : filtres par tags et par période, pour la colonne de gauche.
     - À gauche (deux tiers) : histogramme des dernières exécutions, pastilles d'état (compteurs et filtres),
-      puis les exécutions correspondantes, paginées par Prefect. Sans pastille choisie, la liste s'arrête à maintenant ;
-      « Planifiées » y ajoute celles à venir, sur la même durée (elles noieraient sinon les exécutions récentes).
+      puis les exécutions correspondantes, paginées par Prefect. Sans pastille choisie, la liste montre ce qui demande
+      une action : en échec et en retard. « Planifiées » y ajoute celles à venir, sur la même durée.
     - À droite (un tiers) : lancement rapide, puis toutes les exécutions lancées par l'utilisateur via la gateway,
       avec leurs artefacts. Les filtres ne s'y appliquent pas : on y retrouve toujours ce qu'on vient de lancer.
     Le tout est rafraîchi toutes les 10 s. Les critères sont dans l'URL.
@@ -37,28 +37,10 @@ else
 {
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <TagFilter Tags="allTags" Selected="tags" SelectedChanged="SetTagsAsync" />
-        <Dropdown Label="Période" ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
-            <Trigger>
-                <Icon Name="clock" />
-                @Periods.First(p => p.Key == period).Label
-            </Trigger>
-            <ChildContent>
-                @foreach (var (key, label, _) in Periods)
-                {
-                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3"
-                            aria-current="@(key == period)" @onclick="() => SetPeriodAsync(key)">
-                        @label
-                        @if (key == period)
-                        {
-                            <Icon Name="check" />
-                        }
-                    </button>
-                }
-            </ChildContent>
-        </Dropdown>
+        <PeriodFilter Value="period" ValueChanged="SetPeriodAsync" />
         @if (tags.Count > 0 || statuses.Count > 0 || period != DefaultPeriod)
         {
-            <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+            <button type="button" class="btn btn-link ms-auto link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
                     @onclick="ResetFiltersAsync">
                 <Icon Name="x" /> Effacer les filtres
             </button>
@@ -72,7 +54,7 @@ else
                     <h2 id="runs-title" class="fs-6 fw-semibold mb-0">Exécutions</h2>
                     @if (chart is not null)
                     {
-                        <span class="small text-body-secondary">@chart.Count sur les @Periods.First(p => p.Key == period).Label</span>
+                        <span class="small text-body-secondary">@chart.Count @period.Phrase(Browser.TimeZone)</span>
                     }
                 </div>
                 <RunHistogram Workspace="@Workspace" Runs="chart?.Results" BarCount="barCount" BarCountChanged="SetBarCountAsync" />
@@ -103,7 +85,7 @@ else
             else
             {
                 <RunList Workspace="@Workspace" Label="Exécutions de la période" Runs="runs.Page.Results" Artifacts="runs.Artifacts" FlowNames="flowNames"
-                         Empty="@(tags.Count > 0 || statuses.Count > 0 ? "Aucune exécution ne correspond à ces critères." : "Aucune exécution sur cette période.")" />
+                         Empty="@(tags.Count > 0 || statuses.Count > 0 ? "Aucune exécution ne correspond à ces critères." : "Aucune exécution en échec ou en retard sur cette période.")" />
                 @if (runs.Page.Count > PageSize)
                 {
                     <Pager Page="page" PageCount="Math.Max(1, runs.Page.Pages)" PageSize="PageSize" PageSizes="[PageSize]" PageChanged="SetPageAsync" />
@@ -156,11 +138,8 @@ else
     private sealed record RunsWithArtifacts(FlowRunPage Page, Dictionary<Guid, List<Artifact>> Artifacts);
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
-    private const string DefaultPeriod = "24h";
+    private static readonly RunPeriod DefaultPeriod = RunPeriod.LastDay;
     private const int PageSize = 10;
-
-    /// <summary>Périodes bornées seulement : « Toutes les dates » inclurait les exécutions à venir.</summary>
-    private static readonly List<(string Key, string Label, TimeSpan? Span)> Periods = RunQuery.Periods.Where(p => p.Span is not null).ToList();
 
     private string? loadedWorkspace;
     /// <summary>URL écrites par la page (voir Pages/Runs.razor) : toute autre URL relit les critères.</summary>
@@ -177,7 +156,7 @@ else
 
     // Critères (reflétés dans l'URL).
     private List<string> tags = [];
-    private string period = DefaultPeriod;
+    private RunPeriod period = DefaultPeriod;
     private List<string> statuses = [];
     private int page = 1;
     private int minePage = 1;
@@ -190,8 +169,12 @@ else
     private string? runsError, mineError;
     private int summaryVersion, runsVersion, mineVersion;
 
-    /// <summary>Exécutions de la période et des tags choisis, tous états.</summary>
-    private RunQuery PeriodQuery => new("", [], [], tags, period, null, RunQuery.DefaultSort, 1, PageSize);
+    /// <summary>Exécutions de la période et des tags choisis, tous états ; celles à venir ne comptent que dans « Planifiées ».</summary>
+    private RunQuery PeriodQuery => new("", [], [], tags, period, null, RunQuery.DefaultSort, 1, PageSize)
+    {
+        Zone = Browser.TimeZone,
+        UpcomingOnlyIfScheduled = true,
+    };
 
     protected override void OnInitialized() => refresher = Live.Every(RefreshInterval, () => InvokeAsync(RefreshAsync));
 
@@ -241,7 +224,9 @@ else
     }
 
     private string? StatusHint(RunStatus status) => status.Key == RunStatus.ScheduledKey
-        ? $"Exécutions à venir, {Periods.First(p => p.Key == period).Label.Replace("dernière", "prochaine").Replace("dernier", "prochain")}, et nouveaux essais prévus"
+        ? period.Kind == RunPeriodKind.Past
+            ? $"Exécutions à venir, {RunPeriod.Next(period.Count, period.Unit).Label(Browser.TimeZone).ToLowerInvariant()}, et nouveaux essais prévus"
+            : "Exécutions planifiées dans la période, et nouveaux essais prévus"
         : null;
 
     /// <summary>Légende de l'histogramme : ce que montrent les barres et leur hauteur.</summary>
@@ -263,7 +248,7 @@ else
     private void ReadCriteriaFromQuery()
     {
         tags = (QueryTags ?? []).Distinct(StringComparer.Ordinal).ToList();
-        period = Periods.Any(p => p.Key == QueryPeriod) ? QueryPeriod! : DefaultPeriod;
+        period = RunPeriod.Parse(QueryPeriod) is { Kind: not RunPeriodKind.All } parsed ? parsed : DefaultPeriod;
         statuses = (QueryStatuses ?? []).Where(key => RunStatus.All.Any(s => s.Key == key)).Distinct().ToList();
         page = Math.Max(1, QueryPage ?? 1);
     }
@@ -274,7 +259,7 @@ else
         return CriteriaChangedAsync(summary: true);
     }
 
-    private Task SetPeriodAsync(string value)
+    private Task SetPeriodAsync(RunPeriod value)
     {
         period = value;
         return CriteriaChangedAsync(summary: true);
@@ -309,7 +294,7 @@ else
         var uri = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
             ["tag"] = tags.Count > 0 ? tags.ToArray() : null,
-            ["period"] = period != DefaultPeriod ? period : null,
+            ["period"] = period != DefaultPeriod ? period.Key : null,
             ["status"] = statuses.Count > 0 ? statuses.ToArray() : null,
             ["page"] = page > 1 ? page : null,
         });
@@ -365,7 +350,7 @@ else
         {
             var loaded = await LoadPageAsync(PeriodQuery with
             {
-                Statuses = statuses,
+                Statuses = statuses.Count > 0 ? statuses : RunStatus.DefaultKeys,
                 Page = page,
                 // Planifiées seules : la prochaine d'abord.
                 Sort = statuses is [RunStatus.ScheduledKey] ? "oldest" : RunQuery.DefaultSort,
@@ -392,7 +377,7 @@ else
         var version = ++mineVersion;
         try
         {
-            var loaded = await LoadPageAsync(new RunQuery("", [], [], [], "all", userId, RunQuery.StartedSort, minePage, PageSize));
+            var loaded = await LoadPageAsync(new RunQuery("", [], [], [], RunPeriod.All, userId, RunQuery.StartedSort, minePage, PageSize));
             if (version != mineVersion)
                 return;
             mine = loaded;

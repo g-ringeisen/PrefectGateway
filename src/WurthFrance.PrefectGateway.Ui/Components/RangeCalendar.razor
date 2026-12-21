@@ -1,0 +1,69 @@
+@using System.Globalization
+@*
+    Calendrier d'un mois pour choisir une plage (Components/PeriodFilter.razor) : un premier clic pose le début,
+    le second la fin (dans n'importe quel ordre), le suivant recommence.
+*@
+<div class="range-calendar">
+    <div class="d-flex align-items-center justify-content-between mb-1">
+        <button type="button" class="btn btn-link link-secondary" aria-label="Mois précédent" @onclick="() => month = month.AddMonths(-1)"><Icon Name="chevron-left" /></button>
+        <span class="fw-semibold" aria-live="polite">@month.ToString("MMMM yyyy", French)</span>
+        <button type="button" class="btn btn-link link-secondary" aria-label="Mois suivant" @onclick="() => month = month.AddMonths(1)"><Icon Name="chevron-right" /></button>
+    </div>
+    <div class="range-calendar-grid">
+        @foreach (var name in DayNames)
+        {
+            <span class="small text-body-secondary text-center" aria-hidden="true">@name</span>
+        }
+        @for (var i = 0; i < 42; i++)
+        {
+            var day = FirstShown.AddDays(i);
+            <button type="button" class="range-day @DayClass(day)" aria-pressed="@(IsChosen(day) ? "true" : "false")"
+                    aria-current="@(day == Today ? "date" : null)" aria-label="@day.ToString("dddd d MMMM yyyy", French)" @onclick="() => PickAsync(day)">@day.Day</button>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+    private static readonly string[] DayNames = ["lu", "ma", "me", "je", "ve", "sa", "di"];
+
+    [Parameter] public DateOnly? From { get; set; }
+    [Parameter] public DateOnly? To { get; set; }
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+
+    /// <summary>Nouvelle plage ; fin absente après un premier clic.</summary>
+    [Parameter] public EventCallback<(DateOnly From, DateOnly? To)> OnPick { get; set; }
+
+    private DateOnly month;
+    private DateOnly? shownFrom;
+
+    /// <summary>Lundi de la première semaine affichée.</summary>
+    private DateOnly FirstShown => month.AddDays(-(((int)month.DayOfWeek + 6) % 7));
+
+    protected override void OnParametersSet()
+    {
+        // Le calendrier suit un début saisi au clavier, sans défaire la navigation entre les mois.
+        if (month != default && From == shownFrom)
+            return;
+        shownFrom = From;
+        var day = From is { } from && RunPeriod.IsSupported(from.ToDateTime(TimeOnly.MinValue)) ? from : Today;
+        // Un clic sur un jour du mois voisin, déjà visible, ne change pas de mois.
+        if (month == default || day < FirstShown || day > FirstShown.AddDays(41))
+            month = new DateOnly(day.Year, day.Month, 1);
+    }
+
+    private bool IsChosen(DateOnly day) => day == From || day == To;
+
+    private string DayClass(DateOnly day) => string.Join(' ',
+        day.Month != month.Month ? "outside" : "",
+        day == Today ? "today" : "",
+        IsChosen(day) ? "chosen" : From < day && day < To ? "between" : "");
+
+    private Task PickAsync(DateOnly day)
+    {
+        (DateOnly, DateOnly?) range = From is { } from && To is null
+            ? day < from ? (day, from) : (from, day)
+            : (day, null);
+        return OnPick.InvokeAsync(range);
+    }
+}

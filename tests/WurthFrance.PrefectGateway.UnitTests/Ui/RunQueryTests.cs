@@ -9,8 +9,8 @@ public class RunQueryTests
 
     private static RunQuery Query(
         string search = "", string[]? states = null, Guid[]? deployments = null, string[]? tags = null,
-        string period = RunQuery.DefaultPeriod, string? mine = null, string sort = RunQuery.DefaultSort, int page = 1, int size = 25) =>
-        new(search, states ?? [], deployments ?? [], tags ?? [], period, mine, sort, page, size);
+        string period = "7d", string? mine = null, string sort = RunQuery.DefaultSort, int page = 1, int size = 25) =>
+        new(search, states ?? [], deployments ?? [], tags ?? [], RunPeriod.Parse(period)!, mine, sort, page, size);
 
     [Fact]
     public void Default_query_covers_the_last_seven_days_newest_first()

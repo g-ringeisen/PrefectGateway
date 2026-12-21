@@ -17,6 +17,9 @@ public sealed record RunStatus(string Key, string Label, string Icon, string Ton
     private const string LateKey = "late";
     private const string LateName = "Late";
 
+    /// <summary>États listés quand aucune pastille n'est choisie : ce qui demande une action.</summary>
+    public static readonly IReadOnlyList<string> DefaultKeys = ["failed", LateKey];
+
     /// <summary>Pastilles, dans l'ordre d'affichage : d'abord ce qui demande une action, l'avenir en dernier.</summary>
     public static readonly IReadOnlyList<RunStatus> All =
     [

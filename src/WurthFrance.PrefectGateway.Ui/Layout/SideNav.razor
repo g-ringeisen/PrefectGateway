@@ -1,9 +1,9 @@
 <nav class="side-nav nav nav-pills flex-column gap-1 p-2" aria-label="Navigation principale">
     @if (Workspace is not null)
     {
-        @foreach (var item in Items)
+        @foreach (var item in WorkspaceMenu.Items)
         {
-            <NavLink class="nav-link" href="@($"ui/{Uri.EscapeDataString(Workspace)}/{item.Path}")" Match="NavLinkMatch.Prefix"
+            <NavLink class="nav-link" href="@WorkspaceMenu.Url(Workspace, item)" Match="NavLinkMatch.Prefix"
                      title="@(Collapsed ? item.Label : null)" @onclick="OnNavigate">
                 <Icon Name="@item.Icon" Size="18" />
                 @if (!Collapsed)
@@ -28,13 +28,4 @@
     [Parameter] public string? Workspace { get; set; }
     [Parameter] public bool Collapsed { get; set; }
     [Parameter] public EventCallback OnNavigate { get; set; }
-
-    private sealed record NavItem(string Label, string Icon, string Path);
-
-    private static readonly NavItem[] Items =
-    [
-        new("Tableau de bord", "layout-dashboard", "dashboard"),
-        new("Flux", "workflow", "flows"),
-        new("Exécutions", "list", "runs"),
-    ];
 }

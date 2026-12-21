@@ -19,7 +19,7 @@
 <div>
 <nav aria-label="Fil d'Ariane">
     <ol class="breadcrumb small mb-2">
-        <li class="breadcrumb-item"><a href="@WorkspaceSwitcher.FlowsUrl(Workspace)">Flux</a></li>
+        <li class="breadcrumb-item"><a href="@Flows.Url(Workspace)">Flux</a></li>
         @if (deployment is not null)
         {
             <li class="breadcrumb-item"><a href="@FlowDetail.Url(Workspace, deployment.Id)">@deployment.Name</a></li>

@@ -13,7 +13,7 @@ public sealed record RunQuery(
     IReadOnlyList<string> States,
     IReadOnlyList<Guid> DeploymentIds,
     IReadOnlyList<string> Tags,
-    string Period,
+    RunPeriod Period,
     string? MineUserId,
     string Sort,
     int Page,
@@ -22,7 +22,16 @@ public sealed record RunQuery(
     /// <summary>Pastilles d'état du tableau de bord (clés de <see cref="RunStatus"/>) ; remplacent <see cref="States"/>.</summary>
     public IReadOnlyList<string> Statuses { get; init; } = [];
 
-    public const string DefaultPeriod = "7d";
+    /// <summary>Fuseau de l'utilisateur, pour « Aujourd'hui ».</summary>
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Utc;
+
+    /// <summary>
+    /// Tableau de bord : une période qui déborde sur l'avenir (aujourd'hui, une plage) s'arrête à maintenant, sauf avec la
+    /// pastille « Planifiées ». Les exécutions à venir noieraient sinon les récentes.
+    /// </summary>
+    public bool UpcomingOnlyIfScheduled { get; init; }
+
+    public static readonly RunPeriod DefaultPeriod = RunPeriod.LastWeek;
     public const string DefaultSort = "newest";
 
     /// <summary>
@@ -30,15 +39,6 @@ public sealed record RunQuery(
     /// plus tard puis annulée ne reste pas devant celles lancées depuis. Hors du menu de tri.
     /// </summary>
     public const string StartedSort = "started";
-
-    /// <summary>Périodes proposées (clé dans l'URL → libellé, durée ; null = toutes les dates, runs à venir compris).</summary>
-    public static readonly IReadOnlyList<(string Key, string Label, TimeSpan? Span)> Periods =
-    [
-        ("24h", "24 dernières heures", TimeSpan.FromHours(24)),
-        ("7d", "7 derniers jours", TimeSpan.FromDays(7)),
-        ("30d", "30 derniers jours", TimeSpan.FromDays(30)),
-        ("all", "Toutes les dates", null),
-    ];
 
     /// <summary>Tris proposés (clé dans l'URL → libellé, tri Prefect).</summary>
     public static readonly IReadOnlyList<(string Key, string Label, string PrefectSort)> Sorts =
@@ -59,8 +59,8 @@ public sealed record RunQuery(
         || MineUserId is not null || Period != DefaultPeriod;
 
     /// <summary>
-    /// Corps de flow_runs/paginate. Période : date prévue entre maintenant moins la durée et maintenant
-    /// (comme l'interface Prefect : les runs à venir n'y figurent pas) ; « Toutes les dates » : sans borne.
+    /// Corps de flow_runs/paginate. La période porte sur la date prévue, comme dans l'interface Prefect
+    /// (une durée passée s'arrête à maintenant : les runs à venir n'y figurent pas) ; « Toutes les dates » : sans borne.
     /// </summary>
     public JsonObject ToPaginateBody(DateTimeOffset now)
     {
@@ -72,7 +72,7 @@ public sealed record RunQuery(
     }
 
     /// <summary>
-    /// Les critères seuls, sans tri ni pagination : corps de flow_runs/count. Avec la pastille « Planifiées », la période
+    /// Les critères seuls, sans tri ni pagination : corps de flow_runs/count. Avec la pastille « Planifiées », une durée passée
     /// s'étend d'autant vers l'avenir (24 dernières heures → et 24 prochaines), sinon les exécutions à venir n'y seraient pas.
     /// </summary>
     public JsonObject ToFilterBody(DateTimeOffset now)
@@ -95,12 +95,17 @@ public sealed record RunQuery(
         if (tags.Count > 0)
             flowRuns["tags"] = new JsonObject { ["all_"] = ToArray(tags) };
 
-        if (Periods.FirstOrDefault(p => p.Key == Period).Span is { } span)
+        if (Period.Window(now, Zone) is ({ } after, { } before))
         {
+            var scheduled = Statuses.Contains(RunStatus.ScheduledKey);
+            if (scheduled && Period.Kind == RunPeriodKind.Past)
+                before += before - after;
+            else if (!scheduled && UpcomingOnlyIfScheduled && after < now && before > now)
+                before = now;
             flowRuns["expected_start_time"] = new JsonObject
             {
-                ["after_"] = (now - span).ToUniversalTime().ToString("O"),
-                ["before_"] = (Statuses.Contains(RunStatus.ScheduledKey) ? now + span : now).ToUniversalTime().ToString("O"),
+                ["after_"] = after.ToUniversalTime().ToString("O"),
+                ["before_"] = before.ToUniversalTime().ToString("O"),
             };
         }
 

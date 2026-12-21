@@ -5,5 +5,5 @@
     [Parameter] public string Workspace { get; set; } = "";
 
     protected override void OnParametersSet() =>
-        Navigation.NavigateTo(WorkspaceSwitcher.FlowsUrl(Workspace), replace: true);
+        Navigation.NavigateTo(WorkspaceMenu.HomeUrl(Workspace), replace: true);
 }

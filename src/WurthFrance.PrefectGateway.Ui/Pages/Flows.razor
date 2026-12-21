@@ -4,7 +4,7 @@
     On affiche le nom du déploiement, et en petit le flux Prefect qui l'exécute.
 
     Tableau pleine largeur, paginé ; barre de filtres au-dessus (comme la page Exécutions) : recherche (nom ou tag), filtre par tags et tri, sur le modèle de
-    l'interface Prefect (tags : champ à autocomplétion, voir Components/TagFilter.razor). Les déploiements accessibles (200 au plus, limite d'une page Prefect) sont chargés
+    l'interface Prefect (tags : Components/TagFilter.razor). Les déploiements accessibles (200 au plus, limite d'une page Prefect) sont chargés
     une fois ; filtre, tri et pagination se font ici. Activité, dernier run et artefacts ne sont demandés
     que pour la page affichée. Tout (statut compris) est rafraîchi toutes les 15 s.
     Recherche, tags, tri et page sont dans l'URL : on les retrouve en revenant du détail d'un flux.
@@ -37,7 +37,7 @@
     else
     {
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <div class="input-group input-group-sm search">
+            <div class="input-group search">
                 <span class="input-group-text text-body-secondary"><Icon Name="search" /></span>
                 <input type="search" class="form-control" placeholder="Rechercher un flux" aria-label="Rechercher un flux"
                        value="@search" @oninput="e => OnSearchAsync((string?)e.Value)" />
@@ -48,13 +48,13 @@
             <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
                 @if (HasFilters)
                 {
-                    <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
+                    <button type="button" class="btn btn-link link-secondary text-decoration-none d-inline-flex align-items-center gap-1"
                             @onclick="ResetFiltersAsync">
                         <Icon Name="x" /> Effacer les filtres
                     </button>
                 }
                 <Dropdown Label="Trier" AlignEnd="true"
-                          ButtonClass="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
+                          ButtonClass="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1">
                     <Trigger>
                         <Icon Name="arrow-up-down" />
                         @SortOptions[sort]
@@ -184,6 +184,8 @@
     [SupplyParameterFromQuery(Name = "sort")] public string? QuerySort { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public int? QueryPage { get; set; }
     [SupplyParameterFromQuery(Name = "size")] public int? QuerySize { get; set; }
+
+    public static string Url(string workspace) => $"ui/{Uri.EscapeDataString(workspace)}/flows";
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private static readonly int[] PageSizes = [5, 10, 25, 50];

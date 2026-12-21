@@ -1,49 +1,220 @@
 @typeparam TItem where TItem : notnull
+@inject IJSRuntime Js
 @*
-    Filtre à choix multiple : un menu déroulant (Components/Dropdown.razor) de cases à cocher, qui reste ouvert
-    pendant les choix. Le bouton affiche le libellé et le nombre d'éléments choisis.
-    Sert aux filtres « État » et « Flux » de la liste des runs.
+    Filtre à choix multiple, commun à toutes les listes (charte, « Filtres »).
+    - Le champ garde sa largeur : il affiche les éléments choisis, puis « +N » pour ceux qui n'y tiennent pas.
+    - La croix du champ, comme la première ligne du menu (« Tous les… »), vide la sélection.
+    - Searchable : liste non finie (flux, tags), avec une saisie qui filtre ; les éléments déjà choisis viennent d'abord.
+      Sans Searchable : liste finie et courte (états).
+    Clavier : ↑ / ↓ parcourent la liste, Entrée coche ou décoche (Espace aussi sans saisie), Échap ferme.
 *@
 
-<Dropdown Label="@Label" CloseOnSelect="false" MenuClass="multi-select-menu"
-          ButtonClass="@($"btn btn-sm {(Selected.Count > 0 ? "btn-secondary" : "btn-outline-secondary")} dropdown-toggle d-inline-flex align-items-center gap-1")">
-    <Trigger>
+<div class="multi-select @(Searchable ? "searchable" : "")" @onkeydown="OnKeyDownAsync">
+    <button type="button" @ref="trigger" class="btn btn-outline-secondary multi-select-trigger" aria-haspopup="listbox" aria-expanded="@(open ? "true" : "false")"
+            title="@(Selected.Count > 0 ? string.Join(", ", Selected.Select(Text)) : null)" @onclick="Toggle">
         @if (Icon is not null)
         {
-            <Icon Name="@Icon" />
+            <Icon Name="@Icon" Class="text-body-secondary" />
         }
-        @Label@(Selected.Count > 0 ? $" ({Selected.Count})" : "")
-    </Trigger>
-    <ChildContent>
-        @foreach (var item in Items)
+        <span class="visually-hidden">@Label :</span>
+        @if (Selected.Count == 0)
         {
-            var id = $"{idPrefix}-{Items.IndexOf(item)}";
-            <div class="dropdown-item form-check d-flex align-items-center gap-2 mb-0">
-                <input class="form-check-input mt-0 ms-0 flex-shrink-0" type="checkbox" id="@id" checked="@Selected.Contains(item)"
-                       @onchange="() => ToggleAsync(item)" />
-                <label class="form-check-label flex-grow-1" for="@id">@ItemTemplate(item)</label>
-            </div>
+            <span class="text-truncate text-body-secondary">@AllLabel</span>
         }
-        @if (Selected.Count > 0)
+        else
         {
-            <div class="dropdown-divider"></div>
-            <button type="button" class="dropdown-item small text-body-secondary" @onclick="() => SelectedChanged.InvokeAsync([])">
-                Tout désélectionner
-            </button>
+            var (shown, more) = FilterText.Summarize(Selected.Select(Text).ToList(), Searchable ? 26 : 16);
+            <span class="text-truncate">@shown</span>
+            @if (more > 0)
+            {
+                <span class="flex-shrink-0 fw-semibold">+@more</span>
+            }
         }
-    </ChildContent>
-</Dropdown>
+        @if (Selected.Count == 0)
+        {
+            <Icon Name="chevron-down" Size="14" Class="ms-auto" />
+        }
+    </button>
+    @if (Selected.Count > 0)
+    {
+        <button type="button" class="multi-select-clear" aria-label="@($"{Label} : effacer la sélection")" title="Effacer la sélection" @onclick="ClearAsync">
+            <Icon Name="x" Size="14" />
+        </button>
+    }
+    @if (open)
+    {
+        <div class="dropdown-backdrop" @onclick="Close"></div>
+        <div class="dropdown-menu show multi-select-menu" data-bs-popper="static">
+            @if (Searchable)
+            {
+                <div class="multi-select-search">
+                    <Icon Name="search" Class="text-body-secondary" />
+                    <input @ref="focusTarget" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher…" value="@search" @oninput="OnInput"
+                           role="combobox" aria-label="@($"{Label} : rechercher")" aria-autocomplete="list" aria-expanded="true" aria-controls="@listId" aria-activedescendant="@ActiveId" />
+                </div>
+            }
+            <ul @ref="list" id="@listId" class="multi-select-list" role="listbox" aria-multiselectable="true" aria-label="@Label"
+                tabindex="@(Searchable ? -1 : 0)" aria-activedescendant="@(Searchable ? null : ActiveId)">
+                @for (var i = 0; i < rows.Count; i++)
+                {
+                    var index = i;
+                    var (all, item) = rows[i];
+                    var chosen = all ? Selected.Count == 0 : Selected.Contains(item!);
+                    @* mousedown sans effet par défaut : la saisie garde le focus. *@
+                    <li id="@($"{listId}-{index}")" role="option" aria-selected="@(chosen ? "true" : "false")" class="dropdown-item @(index == active ? "active-row" : "")"
+                        @onmousedown:preventDefault @onclick="() => ChooseAsync(index)">
+                        <span class="multi-select-box @(chosen ? "checked" : "")">
+                            @if (chosen)
+                            {
+                                <Icon Name="check" Size="12" />
+                            }
+                        </span>
+                        @if (all)
+                        {
+                            <span>@AllLabel</span>
+                        }
+                        else if (ItemTemplate is not null)
+                        {
+                            @ItemTemplate(item!)
+                        }
+                        else
+                        {
+                            <span class="min-w-0">
+                                <span class="d-block text-break">@Text(item!)</span>
+                                @if (Detail?.Invoke(item!) is { Length: > 0 } detail)
+                                {
+                                    <span class="d-block small text-body-secondary text-break">@detail</span>
+                                }
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (rows.Count == 0)
+            {
+                <div class="dropdown-item-text small text-body-secondary">Aucun résultat.</div>
+            }
+        </div>
+    }
+</div>
 
 @code {
+    /// <summary>Nom du filtre (« Flux »), lu par les lecteurs d'écran.</summary>
     [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>Champ sans sélection, et première ligne du menu (« Tous les flux »).</summary>
+    [Parameter, EditorRequired] public string AllLabel { get; set; } = "";
+
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public Func<TItem, string> Text { get; set; } = default!;
+
+    /// <summary>Seconde ligne, en petit ; la saisie porte aussi dessus.</summary>
+    [Parameter] public Func<TItem, string?>? Detail { get; set; }
+
+    /// <summary>Remplace l'affichage d'un élément dans le menu (badge d'état).</summary>
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
+
     [Parameter] public string? Icon { get; set; }
-    [Parameter, EditorRequired] public List<TItem> Items { get; set; } = [];
-    [Parameter, EditorRequired] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+    [Parameter] public bool Searchable { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<TItem> Selected { get; set; } = [];
     [Parameter] public EventCallback<IReadOnlyList<TItem>> SelectedChanged { get; set; }
 
-    private readonly string idPrefix = $"ms-{Guid.NewGuid():N}";
+    private readonly string listId = $"ms-{Guid.NewGuid():N}";
+    private ElementReference trigger, focusTarget, list;
+    private bool open, focusOnRender, revealOnRender;
+    private string search = "";
+    private int active;
+    /// <summary>Éléments dans l'ordre du menu, figé à l'ouverture : cocher une ligne ne la déplace pas.</summary>
+    private List<TItem> ordered = [];
+    /// <summary>Lignes affichées ; All = « Tous les… », absente pendant une recherche.</summary>
+    private List<(bool All, TItem? Item)> rows = [];
 
-    private Task ToggleAsync(TItem item) =>
-        SelectedChanged.InvokeAsync(Selected.Contains(item) ? Selected.Where(i => !i.Equals(item)).ToList() : [.. Selected, item]);
+    private string? ActiveId => active >= 0 && active < rows.Count ? $"{listId}-{active}" : null;
+
+    private void Toggle()
+    {
+        open = !open;
+        if (!open)
+            return;
+        search = "";
+        active = 0;
+        // Un élément choisi mais absent de la liste (lien ancien) reste visible, pour pouvoir le retirer.
+        ordered = Searchable
+            ? [.. Selected, .. Items.Where(i => !Selected.Contains(i))]
+            : [.. Items];
+        UpdateRows();
+        focusOnRender = true;
+    }
+
+    private void Close() => open = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusOnRender)
+        {
+            focusOnRender = false;
+            await (Searchable ? focusTarget : list).FocusAsync(preventScroll: true);
+        }
+        if (revealOnRender && ActiveId is { } id)
+        {
+            revealOnRender = false;
+            await Js.InvokeVoidAsync("pg.reveal", id);
+        }
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        search = (string?)e.Value ?? "";
+        active = 0;
+        UpdateRows();
+    }
+
+    private void UpdateRows()
+    {
+        var searching = search.Trim().Length > 0;
+        IEnumerable<TItem> found = searching
+            ? ordered.Where(i => FilterText.Matches(search, Text(i), Detail?.Invoke(i)))
+                .OrderBy(i => FilterText.StartsWith(Text(i), search) ? 0 : 1)
+            : ordered;
+        rows = [.. searching ? [] : new[] { (true, default(TItem)) }, .. found.Select(i => (false, (TItem?)i))];
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (!open)
+            return;
+        switch (e.Key)
+        {
+            case "ArrowDown" when rows.Count > 0:
+                active = (active + 1) % rows.Count;
+                revealOnRender = true;
+                break;
+            case "ArrowUp" when rows.Count > 0:
+                active = active <= 0 ? rows.Count - 1 : active - 1;
+                revealOnRender = true;
+                break;
+            case "Enter" when ActiveId is not null:
+            case " " when !Searchable && ActiveId is not null:
+                await ChooseAsync(active);
+                break;
+            case "Escape":
+                open = false;
+                await trigger.FocusAsync();
+                break;
+            case "Tab":
+                open = false;
+                break;
+        }
+    }
+
+    private Task ChooseAsync(int index)
+    {
+        active = index;
+        var (all, item) = rows[index];
+        if (all)
+            return ClearAsync();
+        return SelectedChanged.InvokeAsync(Selected.Contains(item!) ? Selected.Where(i => !i.Equals(item)).ToList() : [.. Selected, item!]);
+    }
+
+    private Task ClearAsync() => SelectedChanged.InvokeAsync([]);
 }

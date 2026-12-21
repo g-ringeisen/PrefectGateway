@@ -1,6 +1,6 @@
 @page "/"
 @page "/ui"
-@* Accueil : premier workspace accessible (charte : la liste des déploiements est l'écran d'accueil). *@
+@* Accueil : premier workspace accessible (charte : le tableau de bord est l'écran d'accueil). *@
 @inject PrefectApi Api
 @inject NavigationManager Navigation
 
@@ -23,7 +23,7 @@ else
     {
         var workspaces = await Api.GetWorkspacesAsync();
         if (workspaces.Count > 0)
-            Navigation.NavigateTo(WorkspaceSwitcher.FlowsUrl(workspaces[0].Id), replace: true);
+            Navigation.NavigateTo(WorkspaceMenu.HomeUrl(workspaces[0].Id), replace: true);
         else
             noWorkspace = true;
     }
