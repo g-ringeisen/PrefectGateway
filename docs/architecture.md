@@ -35,7 +35,7 @@ flowchart LR
     prefect[("Serveur Prefect<br/>réservé aux administrateurs")]
 
     py -- "HTTP + clé API pgw_…<br/>/api/workspaces/{ws}/…" --> proxy
-    web -- "SignalR (WebSocket)<br/>cookie OIDC" --> pages
+    web -- "SignalR (WebSocket)<br/>cookie de connexion" --> pages
     proxy -- "HTTP + auth string admin" --> prefect
     guarded -- "HTTP + auth string admin" --> prefect
 ```
@@ -53,7 +53,7 @@ Les deux publics ne parlent pas le même langage :
 | Qui | scripts, workers, développeurs de flux | équipes d'exploitation |
 | Parle | l'API HTTP de Prefect, telle quelle | C#, dans le même processus que la gateway |
 | Besoin | un proxy **fidèle** : le client `prefect` ne doit pas voir la différence | des données typées pour afficher des pages |
-| Authentification | clé API `pgw_…` | cookie de connexion OIDC |
+| Authentification | clé API `pgw_…` | cookie de connexion, ouvert par OIDC ou par le compte Windows (au choix) |
 
 Faire passer l'interface par le proxy HTTP l'obligerait à s'appeler elle-même en HTTP : une
 sérialisation, un aller-retour réseau et une gestion de jeton de plus, pour rien. L'interface appelle

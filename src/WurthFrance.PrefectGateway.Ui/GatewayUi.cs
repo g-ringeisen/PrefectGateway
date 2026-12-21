@@ -7,7 +7,7 @@ namespace WurthFrance.PrefectGateway.Ui;
 /// <summary>Options de l'interface fournies par l'hôte.</summary>
 public sealed class GatewayUiOptions
 {
-    /// <summary>URL de connexion (OIDC) ; null si la connexion par compte d'entreprise n'est pas configurée.</summary>
+    /// <summary>URL de connexion (OIDC ou Windows) ; null si la connexion par compte d'entreprise n'est pas configurée.</summary>
     public string? LoginUrl { get; set; }
 
     /// <summary>URL de déconnexion (POST) ; null si non disponible.</summary>

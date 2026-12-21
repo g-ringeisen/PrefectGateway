@@ -43,7 +43,7 @@ Détail, schémas et règles à respecter en développement : [docs/architecture
 
 ## Pipeline d'une requête
 
-`/api/workspaces/{workspace}/{path}` → authentification (clé API ou cookie OIDC) → workspace
+`/api/workspaces/{workspace}/{path}` → authentification (clé API ou cookie de connexion) → workspace
 accessible ? (sinon 404) → route dans le catalogue ? (sinon 403) → application de la portée →
 transfert vers Prefect avec l'auth string du workspace → audit. Les identifiants de l'utilisateur
 ne sont jamais transmis à Prefect (liste blanche de headers) et le chemin transmis est celui
@@ -143,7 +143,8 @@ Un run planifié qui n'a pas encore démarré passe directement à `CANCELLED`. 
   "DataProtection": { "KeysPath": "D:\\PrefectGateway\\keys" }  // voir « Exploitation »
 },
 "Authentication": {
-  "Oidc": { "Authority": "", "ClientId": "", "ClientSecret": "" }  // vide = clés API seulement
+  "Oidc": { "Authority": "", "ClientId": "", "ClientSecret": "" },
+  "Windows": { "Enabled": false }                  // OIDC ou Windows, pas les deux ; aucun = clés API seulement
 }
 ```
 
@@ -159,7 +160,30 @@ dotnet run --project src/WurthFrance.PrefectGateway.Host -- generate-api-key --u
 
 Endpoints propres à la gateway : `GET /healthz` (anonyme), `GET /gateway/me`,
 `POST /gateway/uploads/{workspace}/{deploymentId}/{paramètre}` (envoi de fichier, voir ci-dessous),
-`GET /gateway/login` et `POST /gateway/logout` (si OIDC est configuré).
+`GET /gateway/login` et `POST /gateway/logout` (si OIDC ou l'authentification Windows est configuré).
+
+### Connexion à l'interface : OIDC ou compte Windows
+
+Un seul des deux modes peut être actif ; la gateway refuse de démarrer si les deux le sont. Dans les deux cas,
+`/gateway/login` ouvre une session par cookie (8 h, glissante) et les groupes sont lus à la connexion : un
+changement de groupe est pris en compte à la reconnexion. Les clés API fonctionnent toujours en parallèle.
+
+**Compte Windows** (`Authentication:Windows:Enabled` = `true`, serveur Windows uniquement) :
+
+- L'utilisateur est `DOMAINE\compte`, un groupe est `DOMAINE\groupe` (ou son SID). Dans le JSON, doubler la barre :
+  `"Principals": [ "group:WURTH\\etl-finance", "user:WURTH\\alice" ]`. Le nom court (`group:etl-finance`) ne correspond pas.
+- Pour qu'une personne ait les mêmes droits et le même nom d'auteur avec sa clé API, émettre la clé avec le même
+  identifiant : `generate-api-key --user "WURTH\alice"`.
+- Seuls les groupes cités dans les droits sont gardés dans la session. Après l'ajout d'un nouveau groupe dans
+  `Grants`, ses membres déjà connectés doivent se reconnecter.
+- « Se déconnecter » ferme la session de la gateway, pas celle de Windows : « Se connecter » rouvre le même compte.
+- **IIS** : activer à la fois l'authentification Windows et l'authentification anonyme sur le site. L'anonyme est
+  nécessaire aux clés API et au reste de l'application ; c'est la gateway qui contrôle l'accès.
+- **Service Windows (Kestrel)** : pour utiliser Kerberos, enregistrer un SPN `HTTP/<nom de la gateway>` sur le
+  compte de service. Sans SPN valide, la connexion repose sur NTLM.
+- **Navigateurs** : la connexion est automatique si l'adresse de la gateway est dans la zone Intranet local
+  (stratégie de groupe) ; sinon le navigateur demande le compte et le mot de passe.
+- **Poste hors domaine** : le compte local est reconnu (`POSTE\compte`), avec ses groupes locaux.
 
 ### Paramètres « fichier »
 
@@ -232,6 +256,8 @@ Visual Studio 2026 (18.x) ouvre `PrefectGateway.slnx` directement.
    `appsettings.Development.json` (`Authentication:DevelopmentUser`, refusé hors Development).
    Pour vous voir avec vos propres droits, mettez votre identifiant dans les secrets :
    `"Authentication:DevelopmentUser:UserId": "<vous>"`.
+   Pour essayer la connexion Windows : `"Authentication:Windows:Enabled": true` dans les secrets (elle
+   remplace alors l'utilisateur fictif), avec un droit pour `user:<POSTE>\\<compte>`.
    Attention : les tableaux de configuration (`Grants`) fusionnent **par index** entre
    `appsettings.*.json` et les secrets ; un `Grants:1` dans les secrets remplace celui du fichier.
 5. Ouvrir `PrefectGateway.http` dans le projet Host, choisir l'environnement `dev` et mettre

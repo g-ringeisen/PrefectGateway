@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
 using WurthFrance.PrefectGateway.Core.Access;
 using WurthFrance.PrefectGateway.Core.Identity;
 using WurthFrance.PrefectGateway.Core.Workspaces;
@@ -10,6 +11,7 @@ using WurthFrance.PrefectGateway.Host.Authentication;
 using WurthFrance.PrefectGateway.Host.Proxy;
 using WurthFrance.PrefectGateway.Host.Uploads;
 using WurthFrance.PrefectGateway.Infrastructure;
+using WurthFrance.PrefectGateway.Infrastructure.Configuration;
 using WurthFrance.PrefectGateway.Ui;
 
 // Outil d'administration : génère une clé API et l'entrée de configuration correspondante.
@@ -35,11 +37,11 @@ builder.Services.AddSingleton<GatewayProxyHandler>();
 builder.Services.AddHostedService<UploadCleanupService>();
 
 // Interface web (Blazor Server) : appelle Prefect en mémoire, à travers la même garde que le proxy.
-var oidcOptions = builder.Configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
+var loginEnabled = AuthenticationSetup.IsLoginEnabled(builder.Configuration);
 builder.Services.AddGatewayUi(ui =>
 {
-    ui.LoginUrl = oidcOptions.IsEnabled ? "/gateway/login" : null;
-    ui.LogoutUrl = oidcOptions.IsEnabled ? "/gateway/logout" : null;
+    ui.LoginUrl = loginEnabled ? "/gateway/login" : null;
+    ui.LogoutUrl = loginEnabled ? "/gateway/logout" : null;
 });
 
 var app = builder.Build();
@@ -78,17 +80,21 @@ gateway.MapUploadEndpoints();
 var oidc = app.Services.GetRequiredService<OidcOptions>();
 if (oidc.IsEnabled)
 {
-    gateway.MapGet("/login", (string? returnUrl) =>
-    {
-        var redirect = returnUrl is not null && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//")
-            ? returnUrl
-            : "/";
-        return Results.Challenge(new AuthenticationProperties { RedirectUri = redirect }, [OpenIdConnectDefaults.AuthenticationScheme]);
-    });
+    gateway.MapGet("/login", (string? returnUrl) => Results.Challenge(
+        new AuthenticationProperties { RedirectUri = LocalUrl(returnUrl) }, [OpenIdConnectDefaults.AuthenticationScheme]));
 
     gateway.MapPost("/logout", () => Results.SignOut(
         new AuthenticationProperties { RedirectUri = "/" },
         [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
+}
+else if (app.Services.GetRequiredService<WindowsOptions>().Enabled)
+{
+    gateway.MapGet("/login", (HttpContext context, string? returnUrl, IOptionsMonitor<GatewayOptions> options) =>
+        WindowsAuthentication.LoginAsync(context, LocalUrl(returnUrl), options));
+
+    // Ferme la session de la gateway ; « Se connecter » en rouvre une avec le même compte Windows.
+    gateway.MapPost("/logout", () => Results.SignOut(
+        new AuthenticationProperties { RedirectUri = "/" }, [CookieAuthenticationDefaults.AuthenticationScheme]));
 }
 
 // --- API compatible Prefect : PREFECT_API_URL = https://<gateway>/api/workspaces/<workspace> ---
@@ -102,5 +108,11 @@ app.MapGatewayUi();
 
 app.Run();
 return 0;
+
+// Page où revenir après la connexion : uniquement une adresse de la gateway (pas de redirection ouverte).
+static string LocalUrl(string? returnUrl) =>
+    returnUrl is not null && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//")
+        ? returnUrl
+        : "/";
 
 public partial class Program;

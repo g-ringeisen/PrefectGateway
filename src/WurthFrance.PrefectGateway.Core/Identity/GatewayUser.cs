@@ -3,7 +3,7 @@ using System.Security.Claims;
 namespace WurthFrance.PrefectGateway.Core.Identity;
 
 /// <summary>
-/// Utilisateur authentifié par la gateway, quel que soit le moyen (cookie OIDC ou clé API).
+/// Utilisateur authentifié par la gateway, quel que soit le moyen (OIDC, compte Windows ou clé API).
 /// </summary>
 public sealed record GatewayUser(string Id, string DisplayName, IReadOnlySet<string> Groups)
 {

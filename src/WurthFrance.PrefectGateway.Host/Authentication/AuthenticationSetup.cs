@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using WurthFrance.PrefectGateway.Core.Identity;
@@ -8,7 +9,7 @@ using WurthFrance.PrefectGateway.Host.Http;
 
 namespace WurthFrance.PrefectGateway.Host.Authentication;
 
-/// <summary>Section "Authentication:Oidc". Absente = interface désactivée, clés API seulement.</summary>
+/// <summary>Section "Authentication:Oidc". Sans elle ni "Authentication:Windows" : clés API seulement.</summary>
 public sealed class OidcOptions
 {
     public const string SectionName = "Authentication:Oidc";
@@ -30,17 +31,33 @@ public sealed class OidcOptions
 
 public static class AuthenticationSetup
 {
-    /// <summary>Schéma par défaut : choisit le cookie OIDC ou la clé API selon la requête.</summary>
+    /// <summary>Schéma par défaut : choisit le cookie de connexion ou la clé API selon la requête.</summary>
     public const string GatewayScheme = "Gateway";
 
     /// <summary>Header exigé sur les requêtes modifiantes authentifiées par cookie (protection CSRF).</summary>
     public const string CsrfHeaderName = "X-PrefectGateway-Request";
+
+    /// <summary>Vrai si une connexion à l'interface est configurée (OIDC ou Windows).</summary>
+    public static bool IsLoginEnabled(IConfiguration configuration) =>
+        configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>()?.IsEnabled == true
+        || configuration.GetSection(WindowsOptions.SectionName).Get<WindowsOptions>()?.Enabled == true;
 
     public static IServiceCollection AddGatewayAuthentication(
         this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var oidc = configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
         services.AddSingleton(oidc);
+
+        var windows = configuration.GetSection(WindowsOptions.SectionName).Get<WindowsOptions>() ?? new WindowsOptions();
+        if (windows.Enabled && oidc.IsEnabled)
+        {
+            throw new InvalidOperationException(
+                $"{OidcOptions.SectionName} et {WindowsOptions.SectionName} sont exclusifs : n'en configurer qu'un.");
+        }
+        if (windows.Enabled && !OperatingSystem.IsWindows())
+            throw new InvalidOperationException($"{WindowsOptions.SectionName} n'est pris en charge que sur un serveur Windows.");
+        services.AddSingleton(windows);
+        var cookieEnabled = oidc.IsEnabled || windows.Enabled;
 
         var developmentUser = configuration.GetSection(DevelopmentUserOptions.SectionName).Get<DevelopmentUserOptions>()
                               ?? new DevelopmentUserOptions();
@@ -52,11 +69,14 @@ public static class AuthenticationSetup
         services.AddSingleton(developmentUser);
 
         var builder = services.AddAuthentication(GatewayScheme)
-            .AddPolicyScheme(GatewayScheme, "Cookie OIDC ou clé API", options =>
+            .AddPolicyScheme(GatewayScheme, "Cookie de connexion ou clé API", options =>
             {
                 options.ForwardDefaultSelector = context =>
-                    context.Request.Headers.Authorization.Count > 0 ? ApiKeyAuthenticationHandler.SchemeName
-                    : oidc.IsEnabled ? CookieAuthenticationDefaults.AuthenticationScheme
+                    // Le navigateur peut renvoyer son header Negotiate/NTLM après la connexion : ce n'est pas une clé API.
+                    context.Request.Headers.Authorization.Count > 0
+                        && !(windows.Enabled && WindowsAuthentication.IsWindowsHeader(context.Request.Headers.Authorization.ToString()))
+                        ? ApiKeyAuthenticationHandler.SchemeName
+                    : cookieEnabled ? CookieAuthenticationDefaults.AuthenticationScheme
                     : developmentUser.IsEnabled ? DevelopmentUserAuthenticationHandler.SchemeName
                     : ApiKeyAuthenticationHandler.SchemeName;
             })
@@ -68,43 +88,54 @@ public static class AuthenticationSetup
                 DevelopmentUserAuthenticationHandler.SchemeName, _ => { });
         }
 
+        if (cookieEnabled)
+        {
+            builder.AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+            {
+                options.Cookie.Name = ".PrefectGateway.Auth";
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.SlidingExpiration = true;
+                options.ExpireTimeSpan = TimeSpan.FromHours(8);
+                // Pas de redirection vers la page de login pour les appels d'API.
+                options.Events.OnRedirectToLogin = ctx => IsApiCall(ctx.Request)
+                    ? PrefectErrors.WriteAsync(ctx.HttpContext, StatusCodes.Status401Unauthorized, "Authentication required.")
+                    : DefaultRedirect(ctx);
+                options.Events.OnRedirectToAccessDenied = ctx =>
+                    PrefectErrors.WriteAsync(ctx.HttpContext, StatusCodes.Status403Forbidden, "Forbidden.");
+            });
+        }
+
+        if (windows.Enabled)
+        {
+            // Kestrel : négociation par ce handler. IIS : il délègue à l'authentification Windows d'IIS.
+            builder.AddNegotiate();
+            // Sous IIS, ne pas poser d'office l'identité Windows brute (sans claims gateway) sur les requêtes.
+            services.Configure<IISServerOptions>(options => options.AutomaticAuthentication = false);
+        }
+
         if (oidc.IsEnabled)
         {
-            builder
-                .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+            builder.AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
+            {
+                options.Authority = oidc.Authority;
+                options.ClientId = oidc.ClientId;
+                options.ClientSecret = oidc.ClientSecret;
+                options.ResponseType = OpenIdConnectResponseType.Code;
+                options.UsePkce = true;
+                options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+                options.MapInboundClaims = false;
+                options.SaveTokens = false;
+                options.Scope.Clear();
+                options.Scope.Add("openid");
+                options.Scope.Add("profile");
+                options.Events.OnTokenValidated = ctx =>
                 {
-                    options.Cookie.Name = ".PrefectGateway.Auth";
-                    options.Cookie.HttpOnly = true;
-                    options.Cookie.SameSite = SameSiteMode.Lax;
-                    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-                    options.SlidingExpiration = true;
-                    options.ExpireTimeSpan = TimeSpan.FromHours(8);
-                    // Pas de redirection vers la page de login pour les appels d'API.
-                    options.Events.OnRedirectToLogin = ctx => IsApiCall(ctx.Request)
-                        ? PrefectErrors.WriteAsync(ctx.HttpContext, StatusCodes.Status401Unauthorized, "Authentication required.")
-                        : DefaultRedirect(ctx);
-                    options.Events.OnRedirectToAccessDenied = ctx =>
-                        PrefectErrors.WriteAsync(ctx.HttpContext, StatusCodes.Status403Forbidden, "Forbidden.");
-                })
-                .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
-                {
-                    options.Authority = oidc.Authority;
-                    options.ClientId = oidc.ClientId;
-                    options.ClientSecret = oidc.ClientSecret;
-                    options.ResponseType = OpenIdConnectResponseType.Code;
-                    options.UsePkce = true;
-                    options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-                    options.MapInboundClaims = false;
-                    options.SaveTokens = false;
-                    options.Scope.Clear();
-                    options.Scope.Add("openid");
-                    options.Scope.Add("profile");
-                    options.Events.OnTokenValidated = ctx =>
-                    {
-                        AddGatewayClaims(ctx.Principal!, oidc);
-                        return Task.CompletedTask;
-                    };
-                });
+                    AddGatewayClaims(ctx.Principal!, oidc);
+                    return Task.CompletedTask;
+                };
+            });
         }
 
         services.AddAuthorization();
