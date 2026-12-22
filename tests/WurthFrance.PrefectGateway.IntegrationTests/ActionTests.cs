@@ -91,7 +91,6 @@ public sealed class ActionTests : IDisposable
         Assert.Equal("SCHEDULED", run.GetProperty("state_type").GetString());
         var tags = run.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray();
         Assert.Contains("manual", tags);
-        Assert.DoesNotContain(tags, t => t!.StartsWith("gw-user:"));
         Assert.Equal("dave", run.GetProperty("created_by").GetProperty("display_value").GetString());
     }
 
@@ -147,7 +146,6 @@ public sealed class ActionTests : IDisposable
                  {
                      Json(new { job_variables = new { image = "evil:latest" } }),
                      Json(new { work_queue_name = "admin-queue" }),
-                     Json(new { tags = new[] { "gw-user:alice" } }),
                      Json(new { state = new { type = "RUNNING" } }),
                      Json(new { enforce_parameter_schema = false }),
                  })

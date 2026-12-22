@@ -117,8 +117,6 @@ Au lancement, la gateway envoie à Prefect les headers `Prefect-Automation-ID` e
 - Ces headers sont internes à Prefect et non documentés : s'ils changent, l'auteur disparaît sans erreur. Lancer les
   tests d'intégration avant une montée de version de Prefect.
 - Un client ne peut pas les envoyer lui-même : la gateway les remplace.
-- Les exécutions antérieures portent l'auteur dans un tag `gw-user:{id}`. Il est encore affiché, mais « Mes exécutions »
-  ne les retrouve plus. Ce tag reste interdit aux clients.
 
 Les états transmis à Prefect sont toujours reconstruits par la gateway, jamais relayés tels quels.
 `run_deployment()` et `prefect flow-run cancel` fonctionnent avec le client Python standard.

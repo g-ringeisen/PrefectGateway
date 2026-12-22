@@ -127,7 +127,7 @@
                                             · @FlowNameOf(deploymentId)
                                         </div>
                                     }
-                                    @if (DisplayedTags(run) is { Count: > 0 } tags)
+                                    @if (run.Tags is { Count: > 0 } tags)
                                     {
                                         <div class="d-flex flex-wrap gap-1 mt-1">
                                             @foreach (var tag in tags)
@@ -293,10 +293,6 @@
     private string? Meta() => runs is null ? null : $"{runs.Count} exécution{(runs.Count > 1 ? "s" : "")}";
 
     private string FlowNameOf(Guid deploymentId) => flowNameOfDeployment.GetValueOrDefault(deploymentId, "");
-
-    /// <summary>Tags du run, sans celui de l'auteur des anciens runs (colonne « Lancé par »).</summary>
-    private static List<string> DisplayedTags(FlowRun run) =>
-        (run.Tags ?? []).Where(t => !t.StartsWith(WurthFrance.PrefectGateway.Core.Filtering.PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)).ToList();
 
     private string DateTitle(FlowRun run) => run.StartTime is { } start
         ? $"Début : {Formatting.FormatFullDate(start, Browser.TimeZone)}"

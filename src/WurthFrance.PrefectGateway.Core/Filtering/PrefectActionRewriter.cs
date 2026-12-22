@@ -12,12 +12,6 @@ namespace WurthFrance.PrefectGateway.Core.Filtering;
 /// </summary>
 public static class PrefectActionRewriter
 {
-    /// <summary>
-    /// Préfixe du tag qui traçait l'auteur d'un run avant <see cref="Identity.PrefectCreator"/>. Il n'est plus posé, mais reste lu
-    /// pour les anciens runs : un client ne doit donc toujours pas pouvoir l'utiliser.
-    /// </summary>
-    public const string UserTagPrefix = "gw-user:";
-
     /// <summary>Label de télémétrie ajouté par le client Python quand OpenTelemetry est actif.</summary>
     public const string TraceparentLabel = "__OTEL_TRACEPARENT";
 
@@ -309,9 +303,6 @@ public static class PrefectActionRewriter
             foreach (var item in array)
             {
                 var tag = ReadString(item, "tags", MaxTagLength);
-                // Encore lu comme auteur des anciens runs : un client ne peut pas usurper un autre utilisateur.
-                if (tag.StartsWith(UserTagPrefix, StringComparison.OrdinalIgnoreCase))
-                    throw Reject($"Tags starting with '{UserTagPrefix}' are reserved.");
                 if (!tags.Contains(tag, StringComparer.Ordinal))
                     tags.Add(tag);
             }

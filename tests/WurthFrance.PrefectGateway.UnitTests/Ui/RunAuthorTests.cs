@@ -14,27 +14,10 @@ public class RunAuthorTests
     {
         var createdBy = new RunCreator(PrefectCreator.IdFor(@"WURTH\hélène"), "AUTOMATION", @"WURTH\hélène");
 
-        var author = RunAuthor.Describe(Run(tags: ["gw-user:autre"], createdBy: createdBy));
+        var author = RunAuthor.Describe(Run(createdBy: createdBy));
 
         Assert.Equal(RunAuthor.Kind.User, author!.Kind);
         Assert.Equal(@"WURTH\hélène", author.Label);
-    }
-
-    [Fact]
-    public void Gateway_user_tag_of_older_runs_gives_the_user()
-    {
-        var author = RunAuthor.Describe(Run(tags: ["sftp", "gw-user:gautier"]));
-
-        Assert.Equal(RunAuthor.Kind.User, author!.Kind);
-        Assert.Equal("gautier", author.Label);
-    }
-
-    [Fact]
-    public void Gateway_user_tag_wins_over_prefect_origin()
-    {
-        var author = RunAuthor.Describe(Run(tags: ["gw-user:gautier"], createdBy: new(null, "SCHEDULE", "CronSchedule")));
-
-        Assert.Equal("gautier", author!.Label);
     }
 
     [Fact]
@@ -57,6 +40,5 @@ public class RunAuthorTests
     public void Run_created_outside_the_gateway_has_no_known_author()
     {
         Assert.Null(RunAuthor.Describe(Run(tags: ["sftp"])));
-        Assert.Null(RunAuthor.Describe(Run(tags: ["gw-user:"])));
     }
 }

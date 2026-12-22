@@ -70,8 +70,6 @@ public class PrefectActionRewriterTests
     }
 
     [Theory]
-    [InlineData("""{"tags": ["gw-user:bob"]}""")]              // usurpation de l'auteur
-    [InlineData("""{"tags": ["GW-USER:bob"]}""")]
     [InlineData("""{"job_variables": {"image": "evil:latest"}}""")]
     [InlineData("""{"job_variables": {"command": "rm -rf /"}}""")]
     [InlineData("""{"work_queue_name": "admin-queue"}""")]
@@ -93,7 +91,7 @@ public class PrefectActionRewriterTests
     [InlineData("""{"tags": "daily"}""")]
     [InlineData("""{"tags": [1]}""")]
     [InlineData("""{"name": 42}""")]
-    [InlineData("""{"tags": [], "tags": ["gw-user:bob"]}""")]  // clé dupliquée
+    [InlineData("""{"tags": [], "tags": ["daily"]}""")]  // clé dupliquée
     public void Dangerous_or_unexpected_create_fields_are_rejected(string json)
     {
         Assert.Throws<FilterRejectedException>(() => Create(json));

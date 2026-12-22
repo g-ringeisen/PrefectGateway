@@ -1,11 +1,10 @@
-using WurthFrance.PrefectGateway.Core.Filtering;
 using WurthFrance.PrefectGateway.Core.Identity;
 
 namespace WurthFrance.PrefectGateway.Ui.Services;
 
 /// <summary>
 /// Qui a lancé un run : l'utilisateur de la gateway (<see cref="PrefectCreator"/>, posé au lancement depuis
-/// l'interface ou le client Python ; tag <c>gw-user:</c> pour les anciens runs), sinon l'origine connue de Prefect (planification, automatisation).
+/// l'interface ou le client Python), sinon l'origine connue de Prefect (planification, automatisation).
 /// Un run créé directement sur Prefect, sans passer par la gateway, n'a pas d'auteur connu.
 /// </summary>
 public static class RunAuthor
@@ -21,13 +20,7 @@ public static class RunAuthor
     {
         var creator = run.CreatedBy;
         if (PrefectCreator.IsUser(creator?.Id, creator?.DisplayValue))
-            return GatewayUser(creator!.DisplayValue!);
-
-        var userTag = run.Tags?.FirstOrDefault(t =>
-            t.StartsWith(PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)
-            && t.Length > PrefectActionRewriter.UserTagPrefix.Length);
-        if (userTag is not null)
-            return GatewayUser(userTag[PrefectActionRewriter.UserTagPrefix.Length..]);
+            return new Author(Kind.User, creator!.DisplayValue!, $"Lancé via PrefectGateway par {creator.DisplayValue}");
 
         switch (creator?.Type)
         {
@@ -44,6 +37,4 @@ public static class RunAuthor
             ? new Author(Kind.Schedule, "Planification", "Créé par la planification du flux")
             : null;
     }
-
-    private static Author GatewayUser(string userId) => new(Kind.User, userId, $"Lancé via PrefectGateway par {userId}");
 }
