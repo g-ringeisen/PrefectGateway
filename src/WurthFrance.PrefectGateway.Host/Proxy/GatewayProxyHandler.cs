@@ -96,7 +96,7 @@ public sealed class GatewayProxyHandler(
 
         // --- Transfert vers Prefect ---
         var transformer = new PrefectRequestTransformer(
-            allowed.Workspace, allowed.EncodedPath, logger, allowed.ForwardQueryString, allowed.CheckResponse, allowed.NotFoundDetail);
+            allowed.Workspace, allowed.EncodedPath, logger, allowed.ForwardQueryString, allowed.CheckResponse, allowed.NotFoundDetail, allowed.Headers);
         var error = await forwarder.SendAsync(context, allowed.Workspace.ApiBaseUrl.AbsoluteUri, invoker, RequestConfig, transformer);
 
         if (error != ForwarderError.None)

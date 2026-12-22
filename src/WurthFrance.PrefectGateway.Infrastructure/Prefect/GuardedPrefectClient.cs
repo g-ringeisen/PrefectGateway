@@ -71,6 +71,8 @@ public sealed class GuardedPrefectClient(
         var workspace = allowed.Workspace;
         using var message = new HttpRequestMessage(method, new Uri(workspace.ApiBaseUrl.AbsoluteUri + allowed.EncodedPath));
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        foreach (var (name, value) in allowed.Headers)
+            message.Headers.Add(name, value);
         if (hasBody)
         {
             message.Content = new ByteArrayContent(body);

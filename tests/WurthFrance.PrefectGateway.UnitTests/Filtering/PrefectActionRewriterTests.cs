@@ -6,8 +6,8 @@ namespace WurthFrance.PrefectGateway.UnitTests.Filtering;
 
 public class PrefectActionRewriterTests
 {
-    private static JsonObject Create(string json, string user = "alice") =>
-        JsonNode.Parse(PrefectActionRewriter.RewriteCreateFlowRun(Encoding.UTF8.GetBytes(json), user))!.AsObject();
+    private static JsonObject Create(string json) =>
+        JsonNode.Parse(PrefectActionRewriter.RewriteCreateFlowRun(Encoding.UTF8.GetBytes(json)))!.AsObject();
 
     private const string RunId = "6b7edc73-41c6-4c63-9239-d06f862245ed";
 
@@ -50,28 +50,21 @@ public class PrefectActionRewriterTests
         Assert.Equal(2, body["parameters"]!["nested"]!["a"]!.AsArray().Count);
         Assert.Equal("SCHEDULED", body["state"]!["type"]!.GetValue<string>());
         Assert.Equal("2026-12-18T21:05:33.860333Z", body["state"]!["state_details"]!["scheduled_time"]!.GetValue<string>());
-        Assert.Equal(["gw-user:alice"], Tags(body));
 
         // Les champs neutres ne sont pas retransmis.
-        foreach (var removed in new[] { "context", "parent_task_run_id", "job_variables", "labels", "work_queue_name" })
+        foreach (var removed in new[] { "context", "parent_task_run_id", "job_variables", "labels", "work_queue_name", "tags" })
             Assert.False(body.ContainsKey(removed), removed);
     }
 
     [Fact]
-    public void Empty_body_creates_a_tagged_run()
-    {
-        var body = Create("{}", "bob");
-
-        Assert.Equal(["gw-user:bob"], Tags(body));
-        Assert.Single(body);
-    }
+    public void Empty_body_stays_empty() => Assert.Empty(Create("{}"));
 
     [Fact]
-    public void Client_tags_are_kept_deduplicated_and_the_author_tag_is_appended()
+    public void Client_tags_are_kept_and_deduplicated()
     {
         var body = Create("""{"tags": ["daily", "manual", "daily"], "name": "my-run", "idempotency_key": "k1"}""");
 
-        Assert.Equal(["daily", "manual", "gw-user:alice"], Tags(body));
+        Assert.Equal(["daily", "manual"], Tags(body));
         Assert.Equal("my-run", body["name"]!.GetValue<string>());
         Assert.Equal("k1", body["idempotency_key"]!.GetValue<string>());
     }

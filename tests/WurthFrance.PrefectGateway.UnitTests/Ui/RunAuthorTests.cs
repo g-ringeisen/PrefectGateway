@@ -1,3 +1,4 @@
+using WurthFrance.PrefectGateway.Core.Identity;
 using WurthFrance.PrefectGateway.Ui.Services;
 
 namespace WurthFrance.PrefectGateway.UnitTests.Ui;
@@ -9,7 +10,18 @@ public class RunAuthorTests
             Tags: tags, CreatedBy: createdBy, AutoScheduled: autoScheduled);
 
     [Fact]
-    public void Gateway_user_tag_gives_the_user()
+    public void Gateway_user_is_recognized_in_created_by()
+    {
+        var createdBy = new RunCreator(PrefectCreator.IdFor(@"WURTH\hélène"), "AUTOMATION", @"WURTH\hélène");
+
+        var author = RunAuthor.Describe(Run(tags: ["gw-user:autre"], createdBy: createdBy));
+
+        Assert.Equal(RunAuthor.Kind.User, author!.Kind);
+        Assert.Equal(@"WURTH\hélène", author.Label);
+    }
+
+    [Fact]
+    public void Gateway_user_tag_of_older_runs_gives_the_user()
     {
         var author = RunAuthor.Describe(Run(tags: ["sftp", "gw-user:gautier"]));
 

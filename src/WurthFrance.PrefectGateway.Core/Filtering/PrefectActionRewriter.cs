@@ -12,7 +12,10 @@ namespace WurthFrance.PrefectGateway.Core.Filtering;
 /// </summary>
 public static class PrefectActionRewriter
 {
-    /// <summary>Préfixe des tags posés par la gateway pour tracer l'auteur d'un run.</summary>
+    /// <summary>
+    /// Préfixe du tag qui traçait l'auteur d'un run avant <see cref="Identity.PrefectCreator"/>. Il n'est plus posé, mais reste lu
+    /// pour les anciens runs : un client ne doit donc toujours pas pouvoir l'utiliser.
+    /// </summary>
     public const string UserTagPrefix = "gw-user:";
 
     /// <summary>Label de télémétrie ajouté par le client Python quand OpenTelemetry est actif.</summary>
@@ -25,12 +28,12 @@ public static class PrefectActionRewriter
 
     /// <summary>
     /// Corps de <c>POST deployments/{id}/create_flow_run</c>.
-    /// Conservés : parameters, name, tags (+ tag d'auteur), idempotency_key, état SCHEDULED (avec scheduled_time),
+    /// Conservés : parameters, name, tags, idempotency_key, état SCHEDULED (avec scheduled_time),
     /// enforce_parameter_schema (seulement true), label de télémétrie.
     /// Acceptés seulement vides : job_variables, work_queue_name, parent_task_run_id, context, labels (hors télémétrie),
     /// empirical_policy, infrastructure_document_id.
     /// </summary>
-    public static byte[] RewriteCreateFlowRun(ReadOnlySpan<byte> body, string userId)
+    public static byte[] RewriteCreateFlowRun(ReadOnlySpan<byte> body)
     {
         var source = JsonBodies.ParseObject(body);
         var result = new JsonObject();
@@ -95,7 +98,8 @@ public static class PrefectActionRewriter
             }
         }
 
-        result["tags"] = BuildTags(source["tags"], userId);
+        if (BuildTags(source["tags"]) is { Count: > 0 } tags)
+            result["tags"] = tags;
         return JsonSerializer.SerializeToUtf8Bytes(result);
     }
 
@@ -295,7 +299,7 @@ public static class PrefectActionRewriter
         return rebuilt;
     }
 
-    private static JsonArray BuildTags(JsonNode? value, string userId)
+    private static JsonArray BuildTags(JsonNode? value)
     {
         var tags = new List<string>();
         if (value is not null)
@@ -305,7 +309,7 @@ public static class PrefectActionRewriter
             foreach (var item in array)
             {
                 var tag = ReadString(item, "tags", MaxTagLength);
-                // Le tag d'auteur est réservé à la gateway : un client ne peut pas usurper un autre utilisateur.
+                // Encore lu comme auteur des anciens runs : un client ne peut pas usurper un autre utilisateur.
                 if (tag.StartsWith(UserTagPrefix, StringComparison.OrdinalIgnoreCase))
                     throw Reject($"Tags starting with '{UserTagPrefix}' are reserved.");
                 if (!tags.Contains(tag, StringComparer.Ordinal))
@@ -313,10 +317,9 @@ public static class PrefectActionRewriter
             }
         }
 
-        if (tags.Count >= MaxTags)
-            throw Reject($"At most {MaxTags - 1} tags are allowed.");
+        if (tags.Count > MaxTags)
+            throw Reject($"At most {MaxTags} tags are allowed.");
 
-        tags.Add(UserTagPrefix + userId);
         return new JsonArray(tags.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray());
     }
 

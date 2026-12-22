@@ -349,7 +349,7 @@ else
 
     private string HeaderMeta => deployment is null ? flowName : $"{flowName} · {deployment.Name}";
 
-    /// <summary>Tags du run, sans celui de l'auteur (affiché dans « Lancé par »).</summary>
+    /// <summary>Tags du run, sans celui de l'auteur des anciens runs (affiché dans « Lancé par »).</summary>
     private List<string>? DisplayedTags =>
         run?.Tags?.Where(t => !t.StartsWith(WurthFrance.PrefectGateway.Core.Filtering.PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)).ToList();
 

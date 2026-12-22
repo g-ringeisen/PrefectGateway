@@ -21,7 +21,8 @@ public sealed class PrefectRequestTransformer(
     ILogger logger,
     bool forwardQueryString = true,
     ResponseInspector? inspector = null,
-    string notFoundDetail = "Not found.") : HttpTransformer
+    string notFoundDetail = "Not found.",
+    IReadOnlyDictionary<string, string>? gatewayHeaders = null) : HttpTransformer
 {
     /// <summary>Taille maximale d'une réponse inspectée (lue en mémoire).</summary>
     public const int MaxInspectedResponseBytes = 5 * 1024 * 1024;
@@ -46,6 +47,10 @@ public sealed class PrefectRequestTransformer(
             if (!AllowedRequestHeaders.Contains(name))
                 proxyRequest.Headers.Remove(name);
         }
+
+        // Après le tri ci-dessus : seule la gateway peut fournir ces headers, jamais le client.
+        foreach (var (name, value) in gatewayHeaders ?? new Dictionary<string, string>())
+            proxyRequest.Headers.Add(name, value);
 
         // Une réponse inspectée doit arriver en clair (Prefect compresse en gzip au-delà de 1 Ko).
         if (inspector is not null)

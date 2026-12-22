@@ -60,5 +60,9 @@ public abstract record GuardDecision(string? RouteName)
         bool ForwardQueryString,
         ResponseInspector? CheckResponse,
         string NotFoundDetail)
-        : GuardDecision(RouteName);
+        : GuardDecision(RouteName)
+    {
+        /// <summary>Headers à ajouter à la requête envoyée à Prefect (auteur d'un run au lancement).</summary>
+        public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>();
+    }
 }

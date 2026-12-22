@@ -83,7 +83,8 @@ public sealed record TaskRun(
 public sealed record OrchestrationResult(string? Status, JsonObject? Details);
 
 /// <summary>
-/// Origine d'un run selon Prefect ("created_by") : <see cref="Type"/> vaut "SCHEDULE", "AUTOMATION", "USER"…,
+/// Origine d'un run selon Prefect ("created_by") : <see cref="Type"/> vaut "SCHEDULE", "AUTOMATION" (aussi pour un utilisateur
+/// de la gateway, voir <see cref="WurthFrance.PrefectGateway.Core.Identity.PrefectCreator"/>), "USER"…,
 /// <see cref="DisplayValue"/> est le nom lisible (planification, automatisation, utilisateur Prefect Cloud).
 /// </summary>
 public sealed record RunCreator(Guid? Id, string? Type, string? DisplayValue);

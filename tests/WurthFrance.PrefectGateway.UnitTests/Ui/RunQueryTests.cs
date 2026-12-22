@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using WurthFrance.PrefectGateway.Core.Identity;
 using WurthFrance.PrefectGateway.Ui.Services;
 
 namespace WurthFrance.PrefectGateway.UnitTests.Ui;
@@ -46,7 +47,8 @@ public class RunQueryTests
         var runs = body["flow_runs"]!;
         Assert.Equal("nightly", runs["name"]!["like_"]!.GetValue<string>());
         Assert.Equal(["FAILED", "CRASHED"], Strings(runs["state"]!["type"]!["any_"]));
-        Assert.Equal(["sftp", "gw-user:gautier"], Strings(runs["tags"]!["all_"]));
+        Assert.Equal(["sftp"], Strings(runs["tags"]!["all_"]));
+        Assert.Equal([PrefectCreator.IdFor("gautier").ToString()], Strings(runs["created_by"]!["id_"]));
         Assert.Equal([deployment.ToString()], Strings(body["deployments"]!["id"]!["any_"]));
         Assert.Equal("NAME_ASC", body["sort"]!.GetValue<string>());
         Assert.Equal(3, body["page"]!.GetValue<int>());

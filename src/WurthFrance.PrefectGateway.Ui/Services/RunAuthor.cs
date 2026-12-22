@@ -1,10 +1,11 @@
 using WurthFrance.PrefectGateway.Core.Filtering;
+using WurthFrance.PrefectGateway.Core.Identity;
 
 namespace WurthFrance.PrefectGateway.Ui.Services;
 
 /// <summary>
-/// Qui a lancé un run : l'utilisateur de la gateway (tag <c>gw-user:</c> posé par la gateway au lancement,
-/// depuis l'interface ou le client Python), sinon l'origine connue de Prefect (planification, automatisation).
+/// Qui a lancé un run : l'utilisateur de la gateway (<see cref="PrefectCreator"/>, posé au lancement depuis
+/// l'interface ou le client Python ; tag <c>gw-user:</c> pour les anciens runs), sinon l'origine connue de Prefect (planification, automatisation).
 /// Un run créé directement sur Prefect, sans passer par la gateway, n'a pas d'auteur connu.
 /// </summary>
 public static class RunAuthor
@@ -18,16 +19,16 @@ public static class RunAuthor
     /// <summary>Auteur du run, null s'il est inconnu.</summary>
     public static Author? Describe(FlowRun run)
     {
+        var creator = run.CreatedBy;
+        if (PrefectCreator.IsUser(creator?.Id, creator?.DisplayValue))
+            return GatewayUser(creator!.DisplayValue!);
+
         var userTag = run.Tags?.FirstOrDefault(t =>
             t.StartsWith(PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)
             && t.Length > PrefectActionRewriter.UserTagPrefix.Length);
         if (userTag is not null)
-        {
-            var user = userTag[PrefectActionRewriter.UserTagPrefix.Length..];
-            return new Author(Kind.User, user, $"Lancé via PrefectGateway par {user}");
-        }
+            return GatewayUser(userTag[PrefectActionRewriter.UserTagPrefix.Length..]);
 
-        var creator = run.CreatedBy;
         switch (creator?.Type)
         {
             case "SCHEDULE":
@@ -43,4 +44,6 @@ public static class RunAuthor
             ? new Author(Kind.Schedule, "Planification", "Créé par la planification du flux")
             : null;
     }
+
+    private static Author GatewayUser(string userId) => new(Kind.User, userId, $"Lancé via PrefectGateway par {userId}");
 }

@@ -294,7 +294,7 @@
 
     private string FlowNameOf(Guid deploymentId) => flowNameOfDeployment.GetValueOrDefault(deploymentId, "");
 
-    /// <summary>Tags du run, sans celui de l'auteur (colonne « Lancé par »).</summary>
+    /// <summary>Tags du run, sans celui de l'auteur des anciens runs (colonne « Lancé par »).</summary>
     private static List<string> DisplayedTags(FlowRun run) =>
         (run.Tags ?? []).Where(t => !t.StartsWith(WurthFrance.PrefectGateway.Core.Filtering.PrefectActionRewriter.UserTagPrefix, StringComparison.Ordinal)).ToList();
 

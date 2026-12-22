@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using WurthFrance.PrefectGateway.Core.Access;
 using WurthFrance.PrefectGateway.Core.Auditing;
 using WurthFrance.PrefectGateway.Core.Filtering;
+using WurthFrance.PrefectGateway.Core.Identity;
 using WurthFrance.PrefectGateway.Core.Routing;
 using WurthFrance.PrefectGateway.Core.Workspaces;
 using static WurthFrance.PrefectGateway.Core.Guard.GuardDecision;
@@ -147,7 +148,10 @@ public sealed class PrefectRequestGuard(
                     return Forbidden("You are not allowed to run this deployment.");
 
                 var body = await request.ReadBody(ct);
-                return Forward(PrefectActionRewriter.RewriteCreateFlowRun(body, request.User.Id), forwardQueryString: false);
+                return Forward(PrefectActionRewriter.RewriteCreateFlowRun(body), forwardQueryString: false) with
+                {
+                    Headers = PrefectCreator.HeadersFor(request.User.Id),
+                };
             }
 
             case RouteHandling.PauseDeployment:

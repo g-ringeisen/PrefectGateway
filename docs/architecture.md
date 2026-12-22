@@ -78,7 +78,7 @@ flowchart TD
     own -- non --> r404o["Refus 404<br/>… not found."]
     own -- "oui / à vérifier<br/>dans la réponse" --> ok
     right -- non --> r403a["Refus 403<br/>You are not allowed…"]
-    right -- oui --> tag["Reconstruit le corps<br/>(tag gw-user:{id}, auteur dans le message d'état,<br/>run terminé exigé pour réessayer / forcer)"] --> ok
+    right -- oui --> tag["Reconstruit le corps<br/>(auteur dans created_by ou dans le message d'état,<br/>run terminé exigé pour réessayer / forcer)"] --> ok
     filt --> ok(["Autorisée : requête à transmettre<br/>+ vérification éventuelle de la réponse"])
 ```
 
@@ -128,7 +128,7 @@ sequenceDiagram
     D->>A: CreateFlowRunAsync(workspace, déploiement, paramètres)
     A->>C: SendAsync(utilisateur, ws, POST, "deployments/{id}/create_flow_run", corps)
     C->>G: CheckAsync(…) : la même garde que le proxy
-    G-->>C: Autorisée (tag gw-user:{id} ajouté)
+    G-->>C: Autorisée (+ headers de l'auteur, voir PrefectCreator)
     C->>P: HTTP, auth string admin
     P-->>C: 201 + run créé
     C->>C: vérifie la réponse si demandé, écrit l'audit

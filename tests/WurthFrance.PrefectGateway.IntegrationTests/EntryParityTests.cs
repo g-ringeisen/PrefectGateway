@@ -168,7 +168,7 @@ public sealed class EntryParityTests : IDisposable
 
     [SkippableTheory]
     [MemberData(nameof(Entries))]
-    public async Task Launch_requires_the_run_right_and_tags_the_user(string entry)
+    public async Task Launch_requires_the_run_right_and_records_the_user(string entry)
     {
         RequirePrefect();
 
@@ -178,7 +178,19 @@ public sealed class EntryParityTests : IDisposable
 
         var launched = await SendAsync(entry, "dave", HttpMethod.Post, $"deployments/{D.OpsLaunch}/create_flow_run", new { });
         Assert.Equal(201, launched.StatusCode);
-        Assert.Contains("gw-user:dave", launched.Body.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
+        Assert.Equal("dave", launched.Body.GetProperty("created_by").GetProperty("display_value").GetString());
+
+        // « Mes exécutions » le retrouve pour dave, pas pour un autre utilisateur.
+        var runId = launched.Body.GetProperty("id").GetGuid();
+        async Task<bool> IsMineAsync(string mine)
+        {
+            var query = new RunQuery("", [], [D.OpsLaunch], [], RunPeriod.LastWeek, mine, RunQuery.DefaultSort, 1, 200);
+            var page = await SendAsync(entry, "dave", HttpMethod.Post, "flow_runs/paginate", query.ToPaginateBody(DateTimeOffset.UtcNow.AddMinutes(1)));
+            Assert.Equal(200, page.StatusCode);
+            return page.Body.GetProperty("results").EnumerateArray().Any(r => r.GetProperty("id").GetGuid() == runId);
+        }
+        Assert.True(await IsMineAsync("dave"));
+        Assert.False(await IsMineAsync("alice"));
     }
 
     [SkippableTheory]

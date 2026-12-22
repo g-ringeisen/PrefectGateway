@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using WurthFrance.PrefectGateway.Core.Filtering;
+using WurthFrance.PrefectGateway.Core.Identity;
 
 namespace WurthFrance.PrefectGateway.Ui.Services;
 
@@ -89,9 +89,10 @@ public sealed record RunQuery(
         if (RunStatus.ToStateFilter(Statuses) is { } statusFilter)
             flowRuns["state"] = statusFilter;
 
-        var tags = Tags.Distinct().ToList();
         if (MineUserId is not null)
-            tags.Add(PrefectActionRewriter.UserTagPrefix + MineUserId);
+            flowRuns["created_by"] = new JsonObject { ["id_"] = ToArray([PrefectCreator.IdFor(MineUserId).ToString()]) };
+
+        var tags = Tags.Distinct().ToList();
         if (tags.Count > 0)
             flowRuns["tags"] = new JsonObject { ["all_"] = ToArray(tags) };
 

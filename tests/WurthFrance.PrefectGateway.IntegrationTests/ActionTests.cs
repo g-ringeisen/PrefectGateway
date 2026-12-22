@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using WurthFrance.PrefectGateway.Core.Identity;
 
 namespace WurthFrance.PrefectGateway.IntegrationTests;
 
@@ -77,7 +78,7 @@ public sealed class ActionTests : IDisposable
     // ---------------- Lancement ----------------
 
     [SkippableFact]
-    public async Task Run_is_created_with_author_tag_and_requested_parameters()
+    public async Task Run_is_created_with_its_author_and_requested_parameters()
     {
         RequirePrefect();
 
@@ -90,7 +91,24 @@ public sealed class ActionTests : IDisposable
         Assert.Equal("SCHEDULED", run.GetProperty("state_type").GetString());
         var tags = run.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray();
         Assert.Contains("manual", tags);
-        Assert.Contains("gw-user:dave", tags);
+        Assert.DoesNotContain(tags, t => t!.StartsWith("gw-user:"));
+        Assert.Equal("dave", run.GetProperty("created_by").GetProperty("display_value").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Client_cannot_forge_the_author_with_headers()
+    {
+        RequirePrefect();
+        using var client = _factory.CreateClientWithKey(GatewayFactory.DaveKey);
+        foreach (var (name, value) in PrefectCreator.HeadersFor("alice"))
+            client.DefaultRequestHeaders.Add(name, value);
+
+        var response = await PostAsync(client, $"deployments/{D.OpsLaunch}/create_flow_run", "{}");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var createdBy = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("created_by");
+        Assert.Equal("dave", createdBy.GetProperty("display_value").GetString());
+        Assert.Equal(PrefectCreator.IdFor("dave"), createdBy.GetProperty("id").GetGuid());
     }
 
     [SkippableFact]

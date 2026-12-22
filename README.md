@@ -90,7 +90,7 @@ Les trois actions sur un run partagent la route `set_state` : la gateway classe 
 puis exige le droit correspondant. Pour le retry et l'état forcé, Prefect a besoin de `force: true` (sinon il
 refuse de quitter un état terminal) : la gateway le pose elle-même, après avoir vérifié que le run est terminé
 (un run en cours n'est jamais forcé). Elle ajoute aussi l'utilisateur au message d'état
-(« … (Retry par alice via PrefectGateway) »), visible dans Prefect. Le run garde son tag `gw-user:` d'origine.
+(« … (Retry par alice via PrefectGateway) »), visible dans Prefect. Le run garde son auteur d'origine (`created_by`).
 `ChangeState` réécrit l'historique (un échec peut devenir un succès, les automatisations Prefect réagissent) :
 ce droit n'est jamais implicite, il s'accorde explicitement et avec parcimonie.
 
@@ -100,7 +100,25 @@ Le corps du lancement passe par une liste blanche ([PrefectActionRewriter.cs](sr
   état `SCHEDULED` avec `scheduled_time`, `enforce_parameter_schema: true`.
 - **Refusés s'ils sont renseignés (422) :** `job_variables` (surcharge de l'infrastructure du worker), `work_queue_name`,
   `parent_task_run_id`, `context`, `empirical_policy`, `infrastructure_document_id`, tout autre état, tout champ inconnu.
-- **Ajouté par la gateway :** le tag `gw-user:{id}` qui trace l'auteur. Un client ne peut pas poser lui-même un tag `gw-user:`.
+- **Ajouté par la gateway :** l'auteur, dans `created_by` (« Created By » dans Prefect). Voir ci-dessous.
+
+#### Auteur d'une exécution
+
+Au lancement, la gateway envoie à Prefect les headers `Prefect-Automation-ID` et `Prefect-Automation-Name`
+([PrefectCreator.cs](src/WurthFrance.PrefectGateway.Core/Identity/PrefectCreator.cs)), et Prefect enregistre :
+
+```json
+"created_by": { "id": "<UUID v5 de l'utilisateur>", "type": "AUTOMATION", "display_value": "WURTH\\alice" }
+```
+
+- L'id est calculé à partir de l'identifiant de l'utilisateur : toujours le même, il sert au filtre « Mes exécutions ».
+- `type` vaut `AUTOMATION`, imposé par Prefect. L'interface de la gateway reconnaît un utilisateur à son id ;
+  les événements Prefect du run citent en revanche comme créateur une automatisation qui n'existe pas.
+- Ces headers sont internes à Prefect et non documentés : s'ils changent, l'auteur disparaît sans erreur. Lancer les
+  tests d'intégration avant une montée de version de Prefect.
+- Un client ne peut pas les envoyer lui-même : la gateway les remplace.
+- Les exécutions antérieures portent l'auteur dans un tag `gw-user:{id}`. Il est encore affiché, mais « Mes exécutions »
+  ne les retrouve plus. Ce tag reste interdit aux clients.
 
 Les états transmis à Prefect sont toujours reconstruits par la gateway, jamais relayés tels quels.
 `run_deployment()` et `prefect flow-run cancel` fonctionnent avec le client Python standard.
